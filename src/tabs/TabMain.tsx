@@ -5,14 +5,13 @@ import {
     PanelSection,
     PanelSectionRow,
     ToggleField,
-    Router,
     Navigation,
     DialogButton,
     Focusable
 } from "@decky/ui";
 
-import { VFC } from "react";
-import { BsTranslate, BsXLg, BsEye, BsStars } from "react-icons/bs";
+import { FC } from "react";
+import { BsTranslate, BsXLg, BsEye, BsStars, BsArrowLeftRight } from "react-icons/bs";
 import { SiKofi } from "react-icons/si";
 import { HiQrCode, HiInboxArrowDown } from "react-icons/hi2";
 import showQrModal from "../showQrModal";
@@ -20,7 +19,7 @@ import { useSettings } from "../SettingsContext";
 import { GameTranslatorLogic } from "../Translator";
 import { logger } from "../Logger";
 
-const StatusDot: VFC<{ ok: boolean }> = ({ ok }) => (
+const StatusDot: FC<{ ok: boolean }> = ({ ok }) => (
     <span style={{
         display: 'inline-block',
         width: '5px',
@@ -32,7 +31,7 @@ const StatusDot: VFC<{ ok: boolean }> = ({ ok }) => (
     }} />
 );
 
-const PendingDot: VFC = () => (
+const PendingDot: FC = () => (
     <span style={{
         display: 'inline-block',
         width: '5px',
@@ -44,7 +43,7 @@ const PendingDot: VFC = () => (
     }} />
 );
 
-const InstallingDot: VFC = () => (
+const InstallingDot: FC = () => (
     <span style={{
         display: 'inline-block',
         width: '5px',
@@ -58,7 +57,7 @@ const InstallingDot: VFC = () => (
 
 type ReachResult = { ok: boolean; reason: string; provider: string } | null | undefined;
 
-const ReachabilityRow: VFC<{ result: ReachResult; expectedProvider: string }> = ({ result, expectedProvider }) => {
+const ReachabilityRow: FC<{ result: ReachResult; expectedProvider: string }> = ({ result, expectedProvider }) => {
     if (!result || result.provider !== expectedProvider) {
         return (
             <div style={{ color: '#666', fontSize: '10px', display: 'flex', alignItems: 'center' }}>
@@ -86,7 +85,7 @@ interface TabMainProps {
     onNavigateToTab: (tabId: string, scrollTargetId?: string) => void;
 }
 
-export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStatus, webReachability, onNavigateToTab }) => {
+export const TabMain: FC<TabMainProps> = ({ logic, overlayVisible, providerStatus, webReachability, onNavigateToTab }) => {
     const { settings, updateSetting } = useSettings();
 
     const ocrNeedsDownload =
@@ -103,7 +102,7 @@ export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStat
     const handleButtonClick = () => {
         if (overlayVisible) {
             logic.dismiss();
-            Router.CloseSideMenus();
+            Navigation.CloseSideMenus();
             return;
         }
         if (ocrNeedsDownload) {
@@ -116,7 +115,7 @@ export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStat
             return;
         }
         // Close menu first, then wait for UI to fully close before taking screenshot
-        Router.CloseSideMenus();
+        Navigation.CloseSideMenus();
         setTimeout(() => {
             logic.takeScreenshotAndTranslate().catch(err => logger.error('TabMain', 'Screenshot failed', err));
         }, 200);
@@ -146,6 +145,69 @@ export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStat
 
                 {settings.enabled && (
                     <>
+                        <PanelSectionRow>
+                            <Focusable style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '6px',
+                                padding: '6px 8px',
+                                borderRadius: '6px',
+                                backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                                marginBottom: '6px',
+                            }}>
+                                <DialogButton
+                                    onClick={() => onNavigateToTab('translation')}
+                                    style={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        padding: '4px 6px',
+                                        fontSize: '11px',
+                                        background: 'transparent',
+                                        textAlign: 'center',
+                                    }}
+                                >
+                                    {settings.inputLanguage ? settings.inputLanguage.toUpperCase() : 'SOURCE?'}
+                                </DialogButton>
+                                <DialogButton
+                                    disabled={!settings.inputLanguage || settings.inputLanguage === 'auto' || !settings.targetLanguage}
+                                    onClick={() => {
+                                        const prevIn = settings.inputLanguage;
+                                        const prevOut = settings.targetLanguage;
+                                        if (prevIn && prevIn !== 'auto' && prevOut) {
+                                            updateSetting('inputLanguage', prevOut, 'Input language');
+                                            updateSetting('targetLanguage', prevIn, 'Output language');
+                                        }
+                                    }}
+                                    style={{
+                                        minWidth: '30px',
+                                        width: '30px',
+                                        height: '26px',
+                                        padding: 0,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                    }}
+                                >
+                                    <BsArrowLeftRight size={12} />
+                                </DialogButton>
+                                <DialogButton
+                                    onClick={() => onNavigateToTab('translation')}
+                                    style={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        padding: '4px 6px',
+                                        fontSize: '11px',
+                                        background: 'transparent',
+                                        textAlign: 'center',
+                                    }}
+                                >
+                                    {settings.targetLanguage ? settings.targetLanguage.toUpperCase() : 'TARGET?'}
+                                </DialogButton>
+                            </Focusable>
+                        </PanelSectionRow>
+
                         <PanelSectionRow>
                             <ButtonItem
                                 bottomSeparator="standard"
@@ -253,7 +315,7 @@ export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStat
                                                 }}>
                                                     <div style={{
                                                         height: '100%',
-                                                        width: `${(providerStatus.ocr_usage.rate_remaining / providerStatus.ocr_usage.rate_limit) * 100}%`,
+                                                        width: `${providerStatus.ocr_usage.rate_limit > 0 ? Math.min(100, Math.max(0, (providerStatus.ocr_usage.rate_remaining / providerStatus.ocr_usage.rate_limit) * 100)) : 0}%`,
                                                         backgroundColor: providerStatus.ocr_usage.rate_remaining <= 2
                                                             ? '#ff6b6b'
                                                             : providerStatus.ocr_usage.rate_remaining <= 5
@@ -294,7 +356,7 @@ export const TabMain: VFC<TabMainProps> = ({ logic, overlayVisible, providerStat
                                                 }}>
                                                     <div style={{
                                                         height: '100%',
-                                                        width: `${(providerStatus.ocr_usage.remaining / providerStatus.ocr_usage.limit) * 100}%`,
+                                                        width: `${providerStatus.ocr_usage.limit > 0 ? Math.min(100, Math.max(0, (providerStatus.ocr_usage.remaining / providerStatus.ocr_usage.limit) * 100)) : 0}%`,
                                                         backgroundColor: providerStatus.ocr_usage.remaining < 50
                                                             ? '#ff6b6b'
                                                             : providerStatus.ocr_usage.remaining < 100

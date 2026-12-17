@@ -49,7 +49,9 @@ export interface TextRegion {
     isDialog: boolean;
     confidence?: number;
     textColor?: string;
-    bgColor?: number[];  // [R, G, B] average background color from screenshot
+    bgColor?: number[];  // [R, G, B] background color from screenshot / OCR
+    blockId?: number;    // OCR engine paragraph/block ID hint
+    originalLineHeight?: number; // Median per-line pixel height before paragraph merge
     fontSize?: number;
     textDensity?: number;
     textContext?: string;
@@ -106,12 +108,69 @@ class UnionFind {
 
 function computeMedianHeight(regions: TextRegion[]): number {
     const heights = regions
-        .map(r => r.rect.bottom - r.rect.top)
+        .map(r => r.originalLineHeight ?? (r.rect.bottom - r.rect.top))
         .filter(h => h > 0)
         .sort((a, b) => a - b);
 
     if (heights.length === 0) return 20;
     return heights[Math.floor(heights.length / 2)];
+}
+
+const CJK_CHAR_RE = /[\u3000-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
+const STRONG_SENTENCE_END_RE = /[.!?。！？…:：]$/;
+const BULLET_OR_LIST_RE = /^(?:[-•*▪▸►●○◆◇+]|\d+[.)]|[A-Za-z][.)])\s+/;
+
+function parseHexColor(hex?: string): [number, number, number] | null {
+    if (!hex || hex.length !== 7 || hex[0] !== '#') return null;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return [r, g, b];
+}
+
+function rgbDistance(a: number[], b: number[]): number {
+    const dr = a[0] - b[0];
+    const dg = a[1] - b[1];
+    const db = a[2] - b[2];
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+}
+
+function looksLikeSentenceContinuation(upperText: string, lowerText: string): boolean {
+    const u = upperText.trim();
+    const l = lowerText.trim();
+    if (!u || !l) return false;
+    if (STRONG_SENTENCE_END_RE.test(u)) return false;
+    if (BULLET_OR_LIST_RE.test(l)) return false;
+
+    if (/[,;،、\-–—([{"'«「『]$/.test(u)) return true;
+
+    const firstChar = l.charAt(0);
+    if (firstChar.toLowerCase() !== firstChar.toUpperCase() && firstChar === firstChar.toLowerCase()) {
+        return true;
+    }
+
+    if (CJK_CHAR_RE.test(u.slice(-1)) && CJK_CHAR_RE.test(firstChar)) {
+        return true;
+    }
+
+    return false;
+}
+
+function looksLikeSeparateBlock(upper: TextRegion, lower: TextRegion): boolean {
+    const u = upper.text.trim();
+    const l = lower.text.trim();
+    if (!u || !l) return false;
+
+    if (BULLET_OR_LIST_RE.test(l)) return true;
+
+    const widthU = upper.rect.right - upper.rect.left;
+    const widthL = lower.rect.right - lower.rect.left;
+    if (STRONG_SENTENCE_END_RE.test(u) && widthL > 0 && widthU < widthL * 0.72) {
+        return true;
+    }
+
+    return false;
 }
 
 export class TextRecognizer {
@@ -181,8 +240,8 @@ export class TextRecognizer {
     }
 
     // Phase 2: group text lines into paragraphs.
-    // Checks: vertical gap, horizontal overlap ratio, height compatibility.
-    // groupingPower scales the vertical gap threshold.
+    // Uses local line height, horizontal overlap, alignment, obstacle check,
+    // OCR blockId hints, color similarity, and linguistic sentence-continuation cues.
     private assembleParagraphs(lines: TextRegion[], medianH: number): TextRegion[] {
         const n = lines.length;
         if (n <= 1) return [...lines];
@@ -197,14 +256,28 @@ export class TextRecognizer {
             for (let b = a + 1; b < n; b++) {
                 const la = indexed[a].l, lb = indexed[b].l;
 
-                // Early exit on large vertical distance
-                if (lb.rect.top - la.rect.bottom > 3.0 * medianH * power) break;
+                const hA = la.rect.bottom - la.rect.top;
+                const hB = lb.rect.bottom - lb.rect.top;
+                const lineHA = la.originalLineHeight ?? (hA / Math.max(1, Math.round(hA / medianH)));
+                const lineHB = lb.originalLineHeight ?? (hB / Math.max(1, Math.round(hB / medianH)));
+                const pairH = Math.max(8, Math.min(lineHA, lineHB));
 
-                // Vertical gap
+                const refBreakH = Math.max(pairH, medianH);
+                if (lb.rect.top - la.rect.bottom > 3.0 * refBreakH * power) break;
+
+                if (lineHA > 0 && lineHB > 0 && Math.max(lineHA, lineHB) / Math.min(lineHA, lineHB) > 1.4) continue;
+
+                const isContinuation = looksLikeSentenceContinuation(la.text, lb.text);
+                const sameBlock = la.blockId !== undefined && lb.blockId !== undefined && la.blockId === lb.blockId;
+                const diffBlock = la.blockId !== undefined && lb.blockId !== undefined && la.blockId !== lb.blockId;
+
+                if (diffBlock && !isContinuation) continue;
+                if (!sameBlock && power <= 0.5 && looksLikeSeparateBlock(la, lb)) continue;
+
                 const vertGap = Math.max(0, lb.rect.top - la.rect.bottom);
-                if (vertGap > 1.5 * medianH * power) continue;
+                const gapMultiplier = isContinuation ? 1.85 : 1.5;
+                if (vertGap > gapMultiplier * pairH * Math.max(power, isContinuation ? 0.5 : power)) continue;
 
-                // Horizontal overlap ratio -- how much do the two lines share horizontally?
                 const overlapLeft = Math.max(la.rect.left, lb.rect.left);
                 const overlapRight = Math.min(la.rect.right, lb.rect.right);
                 const overlapWidth = Math.max(0, overlapRight - overlapLeft);
@@ -212,57 +285,52 @@ export class TextRecognizer {
                 const widthB = lb.rect.right - lb.rect.left;
                 const minWidth = Math.min(widthA, widthB);
 
-                if (minWidth > 0 && overlapWidth / minWidth < 0.3) continue;
+                const minOverlapRatio = (sameBlock || isContinuation) ? 0.3 : 0.45;
+                if (minWidth > 0 && overlapWidth / minWidth < minOverlapRatio) continue;
 
-                // Height ratio (font size similarity).
-                // For multi-line regions (e.g. OCR returned a block spanning
-                // multiple visual lines), normalize by estimated line count
-                // so the comparison reflects per-line font size, not total height.
-                const hA = la.rect.bottom - la.rect.top;
-                const hB = lb.rect.bottom - lb.rect.top;
-                const estLinesA = Math.max(1, Math.round(hA / medianH));
-                const estLinesB = Math.max(1, Math.round(hB / medianH));
-                const lineHA = hA / estLinesA;
-                const lineHB = hB / estLinesB;
-                if (lineHA > 0 && lineHB > 0 && Math.max(lineHA, lineHB) / Math.min(lineHA, lineHB) > 1.4) continue;
-
-                // Alignment check: reject pairs whose left edges, right edges,
-                // AND horizontal centers are all far apart.  This allows
-                // left-aligned, right-aligned, and center-aligned text to merge
-                // while still separating unrelated UI elements.
                 const leftEdgeDist = Math.abs(la.rect.left - lb.rect.left);
                 const rightEdgeDist = Math.abs(la.rect.right - lb.rect.right);
                 const centerA = (la.rect.left + la.rect.right) / 2;
                 const centerB = (lb.rect.left + lb.rect.right) / 2;
                 const centerDist = Math.abs(centerA - centerB);
-                const edgeThresh = 2.0 * medianH;
-                const centerThresh = 1.0 * medianH;
+                const edgeThresh = 2.0 * pairH;
+                const centerThresh = 1.0 * pairH;
                 if (leftEdgeDist > edgeThresh && rightEdgeDist > edgeThresh && centerDist > centerThresh) continue;
 
-                // Width ratio: a very narrow line next to a wide one is probably
-                // a stray label, not a continuation. Skip this check for the
-                // shorter of two lines when it could be a paragraph's last line
-                // (i.e. when it's the lower one)
                 const maxWidth = Math.max(widthA, widthB);
                 if (maxWidth > 0) {
                     const widthRatio = minWidth / maxWidth;
-                    // If the narrow line is the upper one, it's unlikely a paragraph tail
                     const narrowIsUpper = (widthA < widthB && la.rect.top < lb.rect.top) ||
                                           (widthB < widthA && lb.rect.top < la.rect.top);
-                    if (widthRatio < 0.15 && narrowIsUpper) continue;
+                    if (widthRatio < 0.15 && narrowIsUpper && !isContinuation) continue;
                 }
 
-                // Background color: different background = different UI element.
-                // Uses simple RGB distance. Threshold of 60 catches obvious
-                // differences (dark vs light, blue vs gray) while allowing
-                // minor shading variation within the same panel.
-                if (la.bgColor && lb.bgColor) {
-                    const dr = la.bgColor[0] - lb.bgColor[0];
-                    const dg = la.bgColor[1] - lb.bgColor[1];
-                    const db = la.bgColor[2] - lb.bgColor[2];
-                    const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
-                    if (colorDist > 60) continue;
+                if (la.bgColor && lb.bgColor && rgbDistance(la.bgColor, lb.bgColor) > 60) {
+                    continue;
                 }
+
+                const fgA = parseHexColor(la.textColor);
+                const fgB = parseHexColor(lb.textColor);
+                if (fgA && fgB && rgbDistance(fgA, fgB) > 90 && !isContinuation) {
+                    continue;
+                }
+
+                let blockedByOther = false;
+                const unionLeft = Math.min(la.rect.left, lb.rect.left);
+                const unionRight = Math.max(la.rect.right, lb.rect.right);
+                for (let c = a + 1; c < b; c++) {
+                    const lc = indexed[c].l;
+                    const yCenterC = (lc.rect.top + lc.rect.bottom) / 2;
+                    if (yCenterC > la.rect.bottom && yCenterC < lb.rect.top) {
+                        const oL = Math.max(unionLeft, lc.rect.left);
+                        const oR = Math.min(unionRight, lc.rect.right);
+                        if (oR > oL) {
+                            blockedByOther = true;
+                            break;
+                        }
+                    }
+                }
+                if (blockedByOther) continue;
 
                 uf.union(indexed[a].i, indexed[b].i);
             }
@@ -361,11 +429,14 @@ export class TextRecognizer {
 
         for (const indices of groups) {
             if (indices.length === 1) {
-                merged.push({ ...regions[indices[0]] });
+                const single = regions[indices[0]];
+                merged.push({
+                    ...single,
+                    originalLineHeight: single.originalLineHeight ?? (single.rect.bottom - single.rect.top),
+                });
                 continue;
             }
 
-            // Sort: left-to-right for horizontal, top-to-bottom for vertical
             const sorted = indices
                 .map(i => regions[i])
                 .sort((a, b) => {
@@ -381,7 +452,11 @@ export class TextRecognizer {
             let isDialog = sorted[0].isDialog;
             let confidenceSum = sorted[0].confidence ?? 0;
             let confidenceCount = sorted[0].confidence !== undefined ? 1 : 0;
-            // Accumulate bgColor for averaging
+            const lineHeights: number[] = [
+                sorted[0].originalLineHeight ?? (sorted[0].rect.bottom - sorted[0].rect.top),
+            ];
+            let textColor = sorted[0].textColor;
+            const blockId = sorted[0].blockId;
             let colorR = 0, colorG = 0, colorB = 0, colorCount = 0;
             if (sorted[0].bgColor) {
                 colorR += sorted[0].bgColor[0];
@@ -391,12 +466,17 @@ export class TextRecognizer {
             }
 
             for (let i = 1; i < sorted.length; i++) {
+                const prev = sorted[i - 1];
                 const region = sorted[i];
                 const separator = direction === "horizontal"
-                    ? this.getHorizontalSpacing(sorted[i - 1], region, medianH)
-                    : "\n";
+                    ? this.getHorizontalSpacing(prev, region, medianH)
+                    : this.getVerticalSpacing(prev, region);
 
-                combinedText += separator + region.text;
+                if (separator === "" && direction === "vertical" && combinedText.endsWith("-")) {
+                    combinedText = combinedText.slice(0, -1) + region.text;
+                } else {
+                    combinedText += separator + region.text;
+                }
                 if (combinedTranslatedText !== null && region.translatedText) {
                     combinedTranslatedText += separator + region.translatedText;
                 }
@@ -408,6 +488,10 @@ export class TextRecognizer {
                     bottom: Math.max(combinedRect.bottom, region.rect.bottom),
                 };
 
+                lineHeights.push(region.originalLineHeight ?? (region.rect.bottom - region.rect.top));
+                if (!textColor && region.textColor) {
+                    textColor = region.textColor;
+                }
                 isDialog = isDialog || region.isDialog;
                 if (region.confidence !== undefined) {
                     confidenceSum += region.confidence;
@@ -421,10 +505,16 @@ export class TextRecognizer {
                 }
             }
 
+            const validHeights = lineHeights.filter(h => h > 0).sort((a, b) => a - b);
+            const medianLineHeight = validHeights.length > 0
+                ? validHeights[Math.floor(validHeights.length / 2)]
+                : (combinedRect.bottom - combinedRect.top);
+
             const result: TextRegion = {
                 text: combinedText,
                 rect: combinedRect,
                 isDialog,
+                originalLineHeight: medianLineHeight,
             };
             if (combinedTranslatedText !== null) {
                 result.translatedText = combinedTranslatedText;
@@ -439,20 +529,43 @@ export class TextRecognizer {
                     Math.round(colorB / colorCount)
                 ];
             }
+            if (textColor) {
+                result.textColor = textColor;
+            }
+            if (blockId !== undefined) {
+                result.blockId = blockId;
+            }
             merged.push(result);
         }
 
         return merged;
     }
 
+    private getVerticalSpacing(prev: TextRegion, next: TextRegion): string {
+        const u = prev.text.trim();
+        const l = next.text.trim();
+        if (!u || !l) return "\n";
+
+        if (BULLET_OR_LIST_RE.test(l) || STRONG_SENTENCE_END_RE.test(u)) {
+            return "\n";
+        }
+        if (u.endsWith("-") && /^[a-zA-Z\u00C0-\u024F]/.test(l)) {
+            return "";
+        }
+        if (CJK_CHAR_RE.test(u.slice(-1)) || CJK_CHAR_RE.test(l.charAt(0))) {
+            return "";
+        }
+        return " ";
+    }
+
     // Spacing for horizontal (same-line) merging
-    private getHorizontalSpacing(a: TextRegion, b: TextRegion, medianH: number): string {
+    private getHorizontalSpacing(a: TextRegion, b: TextRegion, _medianH: number): string {
         // No space before closing punctuation
-        if (/^[.,!?:;)\]"'\u3002\u3001\uFF09\u300D\u300F\u3011\u3009\u300B)]/.test(b.text)) {
+        if (/^[.,!?:;)\]"'\u3002\u3001\uFF09\u300D\u300F\u3011\u3009\u300B]/.test(b.text)) {
             return "";
         }
         // No space after opening punctuation
-        if (/[(\["'\uFF08\u300C\u300E\u3010\u3008\u300A(]\s*$/.test(a.text)) {
+        if (/[(\["'\uFF08\u300C\u300E\u3010\u3008\u300A]\s*$/.test(a.text)) {
             return "";
         }
 

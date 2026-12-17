@@ -234,6 +234,39 @@ def _route_line(text: str, src_code: str, tgt_code: str):
     return "translate", src_code
 
 
+def _route_line_auto(text: str, tgt_code: str):
+    """Route a line when source_lang == 'auto' using script family + py3langid."""
+    fam = dominant_family(text)
+    if fam is None:
+        return ("passthrough", None) if tgt_code == "en" else ("translate", "en")
+
+    langs = sorted(_FAMILY_LANGS.get(fam, ()))
+    if not langs:
+        return ("passthrough", None) if tgt_code == "en" else ("translate", "en")
+
+    if len(langs) == 1:
+        code = langs[0]
+        return ("passthrough", None) if code == tgt_code else ("translate", code)
+
+    if fam == "Latin" and tgt_code != "en":
+        fallback = ("translate", "en")
+    elif fam == "Han" and tgt_code != "zh-CN":
+        fallback = ("translate", "zh-CN")
+    else:
+        non_tgt = [c for c in langs if c != tgt_code]
+        fallback = ("translate", non_tgt[0]) if non_tgt else ("passthrough", None)
+
+    letters = sum(1 for c in text if c.isalpha())
+    if letters >= 3:
+        on = {
+            c: (("passthrough", None) if c == tgt_code else ("translate", c))
+            for c in langs
+        }
+        return "lid", {"cands": langs, "on": on, "default": fallback}
+
+    return fallback
+
+
 def _build_frags(body: str, was_caps: bool) -> List[dict]:
     fragments = [body]
     if len(body) >= _SPLIT_SENTENCES_CHAR_LIMIT:
@@ -388,16 +421,17 @@ class CT2TranslateProvider(TranslationProvider):
                     [self._worker_process.stdout], [], [], timeout
                 )
                 if not ready:
+                    self._kill_worker_unlocked()
                     return {"ok": False, "error": "Worker timed out"}
 
                 response_line = self._worker_process.stdout.readline()
                 if not response_line:
+                    self._kill_worker_unlocked()
                     return {"ok": False, "error": "Worker closed unexpectedly"}
 
                 return json.loads(response_line.decode('utf-8'))
             except BrokenPipeError:
-                self._worker_process = None
-                self._loaded_model_dir = None
+                self._kill_worker_unlocked()
                 return {"ok": False, "error": "Worker crashed"}
             except Exception as e:
                 return {"ok": False, "error": str(e)}
@@ -424,8 +458,6 @@ class CT2TranslateProvider(TranslationProvider):
         return ProviderType.CT2
 
     def is_available(self, source_lang: str = "auto", target_lang: str = "en") -> bool:
-        if source_lang == "auto":
-            return False
         return self._model_manager.is_model_downloaded()
 
     def get_supported_languages(self) -> List[str]:
@@ -449,11 +481,12 @@ class CT2TranslateProvider(TranslationProvider):
         if not texts:
             return []
 
-        if source_lang == "auto":
-            logger.error("CT2 translation does not support auto-detect")
-            return texts
-
-        src_nllb = self._model_manager.get_nllb_lang_code(source_lang)
+        is_auto = (source_lang == "auto")
+        src_nllb = (
+            self._model_manager.get_nllb_lang_code("en")
+            if is_auto
+            else self._model_manager.get_nllb_lang_code(source_lang)
+        )
         tgt_nllb = self._model_manager.get_nllb_lang_code(target_lang)
         if not src_nllb or not tgt_nllb:
             logger.error(f"Unsupported language: {source_lang} or {target_lang}")
@@ -495,7 +528,10 @@ class CT2TranslateProvider(TranslationProvider):
                     continue
                 body, was_caps = _normalize_caps(line)
                 # Route on the lowercased body: LID misreads ALL-CAPS text
-                kind, route = _route_line(body, source_lang, target_lang)
+                if is_auto:
+                    kind, route = _route_line_auto(body, target_lang)
+                else:
+                    kind, route = _route_line(body, source_lang, target_lang)
                 if kind == "passthrough":
                     lines_meta.append({"orig": line, "sep": sep,
                                        "kind": "passthrough", "frags": []})
@@ -655,20 +691,33 @@ class CT2TranslateProvider(TranslationProvider):
 
         return translations
 
-    def _kill_worker(self):
-        with self._worker_lock:
-            if self._worker_process:
+    def _kill_worker_unlocked(self):
+        proc = self._worker_process
+        self._worker_process = None
+        self._loaded_model_dir = None
+        if proc:
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+            for pipe in (proc.stdin, proc.stdout, proc.stderr):
                 try:
-                    self._worker_process.kill()
-                    self._worker_process.wait(timeout=5)
+                    if pipe:
+                        pipe.close()
                 except Exception:
                     pass
-                self._worker_process = None
-                self._loaded_model_dir = None
+
+    def _kill_worker(self):
+        with self._worker_lock:
+            self._kill_worker_unlocked()
 
     def set_persistent_mode(self, enabled: bool) -> None:
         enabled = bool(enabled)
         if enabled == self._persistent_mode:
+            if enabled and (not self._worker_process or self._worker_process.poll() is not None):
+                threading.Thread(target=self._warmup_worker, daemon=True).start()
             return
         self._persistent_mode = enabled
         logger.info(f"CT2 persistent mode: {enabled}")
@@ -691,20 +740,28 @@ class CT2TranslateProvider(TranslationProvider):
 
     def shutdown(self):
         with self._worker_lock:
-            if self._worker_process and self._worker_process.poll() is None:
-                try:
-                    line = json.dumps({"cmd": "shutdown"}) + "\n"
-                    self._worker_process.stdin.write(line.encode('utf-8'))
-                    self._worker_process.stdin.flush()
-                    self._worker_process.wait(timeout=5)
-                except Exception:
+            proc = self._worker_process
+            self._worker_process = None
+            self._loaded_model_dir = None
+            if proc:
+                if proc.poll() is None:
                     try:
-                        self._worker_process.kill()
-                        self._worker_process.wait(timeout=5)
+                        line = json.dumps({"cmd": "shutdown"}) + "\n"
+                        proc.stdin.write(line.encode('utf-8'))
+                        proc.stdin.flush()
+                        proc.wait(timeout=5)
+                    except Exception:
+                        try:
+                            proc.kill()
+                            proc.wait(timeout=5)
+                        except Exception:
+                            pass
+                for pipe in (proc.stdin, proc.stdout, proc.stderr):
+                    try:
+                        if pipe:
+                            pipe.close()
                     except Exception:
                         pass
-                self._worker_process = None
-                self._loaded_model_dir = None
                 logger.info("CT2 translation worker shut down")
 
     def unload_current_model(self):

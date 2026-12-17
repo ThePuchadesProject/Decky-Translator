@@ -136,18 +136,23 @@ class ScreenAIEngine:
         bitmap.fPixmap.fInfo.fDimensions.fHeight = height
 
         out_len = ctypes.c_uint32(0)
-        ptr = self.lib.PerformOCR(ctypes.byref(bitmap), ctypes.byref(out_len))
-        if not ptr:
-            return None
         try:
-            data = ctypes.string_at(ptr, out_len.value)
+            ptr = self.lib.PerformOCR(ctypes.byref(bitmap), ctypes.byref(out_len))
+            if not ptr:
+                return None
+            try:
+                data = ctypes.string_at(ptr, out_len.value)
+            finally:
+                self.lib.FreeLibraryAllocatedCharArray(ptr)
+            return data
         finally:
-            self.lib.FreeLibraryAllocatedCharArray(ptr)
-        return data
+            # Release RGBA frame buffer so worker doesn't retain 4-33 MB between calls
+            self._buffer_bytes = None
+            self._buffer = None
 
 
 def _load_image_rgba(image_path, max_dim):
-    """Returns (rgba, w, h, scale_x, scale_y); scale maps back to original."""
+    """Returns (img_rgba, rgba_bytes, w, h, scale_x, scale_y); scale maps back to original."""
     from PIL import Image
 
     img = Image.open(image_path)
@@ -165,26 +170,86 @@ def _load_image_rgba(image_path, max_dim):
     w, h = img.size
     scale_x = orig_w / w if w else 1.0
     scale_y = orig_h / h if h else 1.0
-    return img.tobytes(), w, h, scale_x, scale_y
+    return img, img.tobytes(), w, h, scale_x, scale_y
 
 
-def _proto_to_regions(proto_bytes, scale_x, scale_y, min_confidence):
+def _unpack_rgb(val):
+    return [(val >> 16) & 0xFF, (val >> 8) & 0xFF, val & 0xFF]
+
+
+def _sample_region_colors(pixels, img_w, img_h, x0, y0, x1, y1, need_bg, need_fg, existing_bg):
+    """Sample median outer-ring background color and highest-contrast foreground color in Python 3.13."""
+    bg_color = existing_bg
+    text_color = None
+    left = max(0, min(img_w - 1, int(x0)))
+    top = max(0, min(img_h - 1, int(y0)))
+    right = max(0, min(img_w - 1, int(x1)))
+    bottom = max(0, min(img_h - 1, int(y1)))
+    if right <= left or bottom <= top:
+        return bg_color, text_color
+
+    if need_bg:
+        ring_r, ring_g, ring_b = [], [], []
+        pad = 2
+        rx0 = max(0, left - pad)
+        rx1 = min(img_w - 1, right + pad)
+        ry0 = max(0, top - pad)
+        ry1 = min(img_h - 1, bottom + pad)
+        step_x = max(1, (rx1 - rx0) // 10)
+        step_y = max(1, (ry1 - ry0) // 6)
+        for sx in range(rx0, rx1 + 1, step_x):
+            for sy in (ry0, ry1):
+                p = pixels[sx, sy]
+                ring_r.append(p[0]); ring_g.append(p[1]); ring_b.append(p[2])
+        for sy in range(ry0 + step_y, ry1, step_y):
+            for sx in (rx0, rx1):
+                p = pixels[sx, sy]
+                ring_r.append(p[0]); ring_g.append(p[1]); ring_b.append(p[2])
+        if ring_r:
+            mid = len(ring_r) // 2
+            bg_color = [sorted(ring_r)[mid], sorted(ring_g)[mid], sorted(ring_b)[mid]]
+
+    if need_fg and bg_color is not None:
+        br, bg_c, bb = bg_color
+        step_x = max(1, (right - left) // 10)
+        step_y = max(1, (bottom - top) // 5)
+        cands = []
+        for sy in range(top, bottom + 1, step_y):
+            for sx in range(left, right + 1, step_x):
+                p = pixels[sx, sy]
+                dist_sq = (p[0] - br) ** 2 + (p[1] - bg_c) ** 2 + (p[2] - bb) ** 2
+                if dist_sq > 2500:
+                    cands.append((dist_sq, p[0], p[1], p[2]))
+        if cands:
+            cands.sort(key=lambda item: item[0], reverse=True)
+            top_k = cands[:max(1, len(cands) // 4)]
+            n = len(top_k)
+            fg_r = sorted(c[1] for c in top_k)[n // 2]
+            fg_g = sorted(c[2] for c in top_k)[n // 2]
+            fg_b = sorted(c[3] for c in top_k)[n // 2]
+            text_color = f"#{fg_r:02x}{fg_g:02x}{fg_b:02x}"
+
+    return bg_color, text_color
+
+
+def _proto_to_regions(proto_bytes, scale_x, scale_y, min_confidence, img_rgba=None):
     from providers.chromescreenai_protos.chrome_screen_ai_pb2 import VisualAnnotation
 
     ann = VisualAnnotation()
     ann.ParseFromString(proto_bytes)
+
+    pixels = img_rgba.load() if img_rgba is not None else None
+    img_w, img_h = img_rgba.size if img_rgba is not None else (0, 0)
 
     regions = []
     for line in ann.lines:
         text = (line.utf8_string or "").strip()
         if not text:
             continue
-        # Per-line confidence is in [0,1]; drop low-confidence noise.
         confidence = float(line.confidence) if line.confidence else 0.0
         if confidence and confidence < min_confidence:
             continue
 
-        # Treat the proto's rotated rect as axis-aligned; good enough for the overlay.
         bb = line.bounding_box
         x, y, w, h = bb.x, bb.y, bb.width, bb.height
         left = int(round(x * scale_x))
@@ -192,13 +257,32 @@ def _proto_to_regions(proto_bytes, scale_x, scale_y, min_confidence):
         right = int(round((x + w) * scale_x))
         bottom = int(round((y + h) * scale_y))
 
+        bg_color = None
+        text_color = None
+
+        # Always sample real RGBA pixels from the already-loaded screenshot (runs in Python 3.13).
+        # Chrome Screen AI's protobuf RGB fields use a non-standard/unreliable bit layout on Linux.
+        if pixels is not None:
+            bg_color, text_color = _sample_region_colors(
+                pixels, img_w, img_h, x, y, x + w, y + h,
+                True, True, None
+            )
+
         is_dialog = len(text) > 15 or any(p in text for p in '.?!,:;"')
-        regions.append({
+        region = {
             "text": text,
             "rect": {"left": left, "top": top, "right": right, "bottom": bottom},
             "confidence": confidence,
             "is_dialog": is_dialog,
-        })
+        }
+        para_id = getattr(line, "paragraph_id", None)
+        if para_id is not None:
+            region["block_id"] = int(para_id)
+        if bg_color is not None:
+            region["bg_color"] = bg_color
+        if text_color is not None:
+            region["text_color"] = text_color
+        regions.append(region)
     return regions
 
 
@@ -209,14 +293,14 @@ def run_oneshot(image_path, model_dir, min_confidence):
         engine = ScreenAIEngine(model_dir)
         debug.append(f"max_dim: {engine.max_dim}")
 
-        rgba, w, h, sx, sy = _load_image_rgba(image_path, engine.max_dim)
+        img_rgba, rgba, w, h, sx, sy = _load_image_rgba(image_path, engine.max_dim)
         debug.append(f"image: {w}x{h} (scale {sx:.3f},{sy:.3f})")
 
         proto = engine.perform(rgba, w, h)
         if proto is None:
             return {"error": "PerformOCR returned null", "regions": [], "debug": debug}
 
-        regions = _proto_to_regions(proto, sx, sy, min_confidence)
+        regions = _proto_to_regions(proto, sx, sy, min_confidence, img_rgba)
         return {"error": None, "regions": regions, "debug": debug}
 
     except Exception as e:
@@ -284,12 +368,13 @@ def worker_main():
                         _write_line({"type": "result", "error": "image not found", "regions": []})
                         continue
 
-                    rgba, w, h, sx, sy = _load_image_rgba(image_path, engine.max_dim)
+                    img_rgba, rgba, w, h, sx, sy = _load_image_rgba(image_path, engine.max_dim)
                     proto = engine.perform(rgba, w, h)
                     if proto is None:
                         _write_line({"type": "result", "error": "PerformOCR null", "regions": []})
                         continue
-                    regions = _proto_to_regions(proto, sx, sy, cfg["min_confidence"])
+                    regions = _proto_to_regions(proto, sx, sy, cfg["min_confidence"], img_rgba)
+                    img_rgba.close()
                     _write_line({"type": "result", "error": None, "regions": regions})
                 except Exception as e:
                     import traceback

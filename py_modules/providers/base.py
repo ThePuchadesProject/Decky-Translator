@@ -58,7 +58,9 @@ class TextRegion:
     rect: Dict[str, int]  # left, top, right, bottom
     confidence: float = 0.0
     is_dialog: bool = False
-    bg_color: Optional[List[int]] = None  # [R, G, B] average background color
+    bg_color: Optional[List[int]] = None  # [R, G, B] background color
+    text_color: Optional[str] = None      # "#rrggbb" foreground text color
+    block_id: Optional[int] = None        # OCR paragraph/block ID hint
     translated_text: Optional[str] = None  # Pre-translated text
 
     def to_dict(self) -> Dict:
@@ -71,6 +73,10 @@ class TextRegion:
         }
         if self.bg_color is not None:
             d["bgColor"] = self.bg_color
+        if self.text_color is not None:
+            d["textColor"] = self.text_color
+        if self.block_id is not None:
+            d["blockId"] = self.block_id
         if self.translated_text is not None:
             d["translatedText"] = self.translated_text
         return d
