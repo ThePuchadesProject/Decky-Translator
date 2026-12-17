@@ -2,9 +2,11 @@
   <img src="assets/readme-logo.png" alt="Decky Translator" />
 </p>
 
-![GitHub Release](https://img.shields.io/github/v/release/cat-in-a-box/Decky-Translator)
-![License](https://img.shields.io/github/license/cat-in-a-box/Decky-Translator?color=green)
-![Build Status](https://img.shields.io/github/actions/workflow/status/cat-in-a-box/Decky-Translator/build.yml)
+![GitHub Release](https://img.shields.io/github/v/release/ThePuchadesProject/Decky-Translator)
+![License](https://img.shields.io/github/license/ThePuchadesProject/Decky-Translator?color=green)
+![Build Status](https://img.shields.io/github/actions/workflow/status/ThePuchadesProject/Decky-Translator/build.yml)
+
+> **Maintenance Fork:** This is a maintained fork of [cat-in-a-box/Decky-Translator](https://github.com/cat-in-a-box/Decky-Translator) with deprecation fixes, bug fixes, and Steam Deck performance improvements. All original credit goes to [cat-in-a-box](https://github.com/cat-in-a-box).
 
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/alexanderdev)
 
@@ -35,7 +37,7 @@ Might be helpful for learning a new language by playing games or some other purp
 
 ### Manual Installation
 1. Install [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader/tree/main?tab=readme-ov-file#-installation) on your Steam Deck
-2. [Download](https://github.com/cat-in-a-box/Decky-Translator/releases/latest/download/Decky.Translator.zip) the latest release from the [Releases](https://github.com/cat-in-a-box/decky-translator/releases) page
+2. [Download](https://github.com/ThePuchadesProject/Decky-Translator/releases/latest/download/Decky.Translator.zip) the latest release from the [Releases](https://github.com/ThePuchadesProject/Decky-Translator/releases) page
 3. Upload *Decky.Translator.zip* archive to any directory on your Steam Deck
 4. Press <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/qam.svg"><img height="16" alt="QAM" src="assets/icons/dark/qam.svg"></picture>, go to the Decky tab <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/plug.svg"><img height="16" alt="Decky" src="assets/icons/dark/plug.svg"></picture> and click <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/gear.svg"><img height="16" alt="Settings" src="assets/icons/dark/gear.svg"></picture>
 5. Enable "Developer Mode" in General tab
@@ -169,7 +171,7 @@ Try increasing the "Font Scaling" option in plugin settings
 Double-check that you entered it correctly. If the issue persists, please raise an issue - let's investigate it together
 
 ### I see nothing / Recognition is bad / It does not translate anything
-Try other combination of text recognition and translation methods. If it doesnt solve the problem - please report it here [New Issue](https://github.com/cat-in-a-box/Decky-Translator/issues/new). It will also help if you attach your .log file there
+Try other combination of text recognition and translation methods. If it doesnt solve the problem - please report it here [New Issue](https://github.com/ThePuchadesProject/Decky-Translator/issues/new). It will also help if you attach your .log file there
 
 ## To-Do
 ### Functional
@@ -232,14 +234,15 @@ The NLLB-200 weights are licensed by Meta for non-commercial use. The plugin doe
 
 | Package | License | Purpose |
 |---------|---------|---------|
-| Pillow==11.2.1 | MIT-CMU | Image processing for screenshot handling |
-| requests==2.32.3 | Apache 2.0 | HTTP library for API calls |
-| urllib3==2.4.0 | MIT | HTTP client (dependency of requests) |
+| Pillow>=11.3.0,<12 | MIT-CMU | Image processing for screenshot handling |
+| requests>=2.32.4,<3 | Apache 2.0 | HTTP library for API calls |
+| urllib3>=2.5.0,<3 | MIT | HTTP client (dependency of requests) |
 | rapidocr>=3.6.0 | Apache 2.0 | OCR engine that runs the PP-OCRv5 ONNX models |
 | onnxruntime>=1.7.0 | MIT | ONNX model inference runtime |
 | ctranslate2>=4.5.0 | MIT | Inference engine for the NLLB-200 model |
 | sentencepiece>=0.2.0 | Apache 2.0 | Tokenizer used by NLLB-200 |
-| protobuf>=6.33.1 | BSD-3-Clause | Used by Chrome Screen AI for the inference protocol |
+| protobuf>=6.33.1,<7 | BSD-3-Clause | Used by Chrome Screen AI for the inference protocol |
+| py3langid>=0.3.0 | BSD-2-Clause | Language identification for offline translation routing |
 
 ### Bundled Python Runtime
 
