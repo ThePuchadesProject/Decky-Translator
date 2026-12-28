@@ -1,14 +1,24 @@
 <p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/header-light.svg"><img width="500" alt="Decky Translator: translate any text on your Steam Deck screen" src="assets/readme/header-dark.svg"></picture></p>
 
 <p align="center">
-<a href="https://github.com/cat-in-a-box/Decky-Translator/releases/latest/download/Decky.Translator.zip"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-download-light.svg"><img height="58" alt="Download" src="assets/readme/button-download-dark.svg"></picture></a><a href="https://ko-fi.com/alexanderdev"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-ko-fi-light.svg"><img height="58" alt="Ko-fi" src="assets/readme/button-ko-fi-dark.svg"></picture></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases/latest/download/Decky.Translator.zip"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-download-light.svg"><img height="58" alt="Download" src="assets/readme/button-download-dark.svg"></picture></a><a href="https://ko-fi.com/alexanderdev"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-ko-fi-light.svg"><img height="58" alt="Ko-fi" src="assets/readme/button-ko-fi-dark.svg"></picture></a>
 </p>
 
 <p align="center">
-<a href="https://github.com/cat-in-a-box/Decky-Translator/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/cat-in-a-box/Decky-Translator"></a>
-<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/cat-in-a-box/Decky-Translator?color=green"></a>
-<a href="https://github.com/cat-in-a-box/Decky-Translator/actions/workflows/build.yml"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/cat-in-a-box/Decky-Translator/build.yml"></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/ThePuchadesProject/Decky-Translator"></a>
+<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ThePuchadesProject/Decky-Translator?color=green"></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/actions/workflows/build.yml"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/ThePuchadesProject/Decky-Translator/build.yml"></a>
 </p>
+
+> [!NOTE]
+> **Fork notice:** This repository is a maintained fork of [**cat-in-a-box/Decky-Translator**](https://github.com/cat-in-a-box/Decky-Translator) (based on v1.0.0). All credit for the original plugin, design, and Live/OCR architecture goes to [@cat-in-a-box](https://github.com/cat-in-a-box) (the Ko-fi button above supports the original author).
+>
+> **Enhancements in this fork:**
+> - **Overlay performance (Live Mode):** Batched 30 separate React 16 `setState` calls in `ImageOverlay` into a single snapshot (**30 → 1 render** per update).
+> - **Steam Beta / Vite resilience:** Added direct `SteamUIStore.CompositionStateStore` support alongside `findModuleExport` / `findVar`.
+> - **Reliable game pause/resume:** Direct `/proc` scan (`cgroup` `steam_app_<id>`, `cmdline` + `PPid` tree, and `environ`) executed off the asyncio event loop, excluding system/wrapper processes.
+> - **Offline NLLB-200 auto-detect:** Enabled script/language auto-detection for NLLB-200.
+> - **Maintenance & safety:** SQLite cache index (`last_used_at`), `tarfile` `filter="data"`, `decky` v3 import compatibility, `asyncio.get_running_loop()`, and TypeScript 6/7 `tsconfig.json` fixes.
 
 <p align="center"><a href="#how-to-use-it">How to use</a> · <a href="#examples">Examples</a> · <a href="#plugin-screens">Screens</a> · <a href="#installation">Install</a> · <a href="#how-does-it-work">Engines</a> · <a href="#questions-and-answers">Questions</a> · <a href="#to-do">To-Do</a></p>
 

@@ -27,9 +27,6 @@ importers:
       '@types/react':
         specifier: 16.14.0
         version: 16.14.0
-      '@types/react-dom':
-        specifier: ^19.1.2
-        version: 19.2.3(@types/react@16.14.0)
       '@types/webpack':
         specifier: ^5.28.0
         version: 5.28.5
@@ -293,11 +290,6 @@ packages:
 
   '@types/prop-types@15.7.15':
     resolution: {integrity: sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw==}
-
-  '@types/react-dom@19.2.3':
-    resolution: {integrity: sha512-jp2L/eY6fn+KgVVQAOqYItbF0VY/YApe5Mz2F0aykSO8gx31bYCZyvSeYxCHKvzHG5eZjc+zyaS5BrBWya2+kQ==}
-    peerDependencies:
-      '@types/react': ^19.2.0
 
   '@types/react@16.14.0':
     resolution: {integrity: sha512-jJjHo1uOe+NENRIBvF46tJimUvPnmbQ41Ax0pEm7pRvhPg+wuj8VMOHHiMvaGmZRzRrCtm7KnL5OOE/6kHPK8w==}
@@ -1192,10 +1184,6 @@ snapshots:
       undici-types: 7.16.0
 
   '@types/prop-types@15.7.15': {}
-
-  '@types/react-dom@19.2.3(@types/react@16.14.0)':
-    dependencies:
-      '@types/react': 16.14.0
 
   '@types/react@16.14.0':
     dependencies:
