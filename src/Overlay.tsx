@@ -413,6 +413,43 @@ function countWrappedLines(
     return totalLines;
 }
 
+function measureSingleLineWidth(
+    text: string,
+    fontSize: number,
+    fontFamily: string,
+    fontWeight: string,
+    fontStyle: string
+): number {
+    const ctx = getMeasureCtx();
+    const lines = text.split('\n');
+    if (!ctx) {
+        const maxLen = Math.max(...lines.map(l => l.length), 1);
+        return maxLen * fontSize * 0.58;
+    }
+    ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+    let maxW = 0;
+    for (const line of lines) {
+        maxW = Math.max(maxW, ctx.measureText(line).width);
+    }
+    return maxW;
+}
+
+function getTargetFontSize(
+    region: TranslatedRegion,
+    heightFactor: number,
+    generalFactor: number,
+    fontScale: number
+): { minFont: number; targetFont: number; scaledLineH: number } {
+    const minFont = Math.max(11, Math.round(12 * generalFactor));
+    const maxFont = Math.max(48, Math.round(96 * generalFactor));
+    const rawLineH = region.originalLineHeight ?? (region.rect.bottom - region.rect.top);
+    const scaledLineH = rawLineH * heightFactor;
+    // Small lines need a slightly higher fill ratio (~86%) so they don't shrink smaller than the game text
+    const fillRatio = rawLineH < 28 ? 0.86 : 0.76;
+    const targetFont = Math.max(minFont, Math.min(maxFont, scaledLineH * fillRatio * fontScale));
+    return { minFont, targetFont, scaledLineH };
+}
+
 function calculateAdaptiveFontSize(
     region: TranslatedRegion,
     availableWidth: number,
@@ -422,18 +459,12 @@ function calculateAdaptiveFontSize(
     fontScale: number,
     fontFamily: string,
     fontStyleOpt: FontStyleOption
-): number {
+): { fontSize: number; targetFont: number; scaledLineH: number } {
     const text = region.translatedText || region.text;
+    const { minFont, targetFont, scaledLineH } = getTargetFontSize(region, heightFactor, generalFactor, fontScale);
     if (!text || availableWidth <= 0 || availableHeight <= 0) {
-        return Math.max(8, Math.round(10 * generalFactor));
+        return { fontSize: Math.max(8, Math.round(10 * generalFactor)), targetFont, scaledLineH };
     }
-
-    const minFont = Math.max(11, Math.round(12 * generalFactor));
-    const maxFont = Math.max(48, Math.round(96 * generalFactor));
-    const rawLineH = region.originalLineHeight ?? (region.rect.bottom - region.rect.top);
-    // Small lines need a slightly higher fill ratio (~86%) so they don't shrink smaller than the game text
-    const fillRatio = rawLineH < 28 ? 0.86 : 0.76;
-    const targetFont = Math.max(minFont, Math.min(maxFont, rawLineH * heightFactor * fillRatio * fontScale));
 
     const { fontWeight, fontStyle } = resolveFontStyleCSS(fontStyleOpt);
     const lineHeightRatio = 1.12;
@@ -445,7 +476,7 @@ function calculateAdaptiveFontSize(
     };
 
     if (fits(targetFont)) {
-        return targetFont;
+        return { fontSize: targetFont, targetFont, scaledLineH };
     }
 
     let lo = minFont;
@@ -458,7 +489,52 @@ function calculateAdaptiveFontSize(
             hi = mid;
         }
     }
-    return Math.max(minFont, lo);
+    return { fontSize: Math.max(minFont, lo), targetFont, scaledLineH };
+}
+
+function allocateHorizontalExpansion(
+    origLeft: number,
+    origWidth: number,
+    neededExtra: number,
+    maxExpandLeft: number,
+    maxExpandRight: number,
+    alignment: HorizontalTextAlignment
+): { left: number; width: number } {
+    if (neededExtra <= 0) {
+        return { left: origLeft, width: origWidth };
+    }
+
+    let addLeft = 0;
+    let addRight = 0;
+
+    if (alignment === 'left' || alignment === 'justify') {
+        addRight = Math.min(neededExtra, maxExpandRight);
+        addLeft = Math.min(neededExtra - addRight, maxExpandLeft);
+    } else if (alignment === 'right') {
+        addLeft = Math.min(neededExtra, maxExpandLeft);
+        addRight = Math.min(neededExtra - addLeft, maxExpandRight);
+    } else {
+        // Center: expand symmetrically first, then spill into whichever side has free space
+        // while always keeping the original OCR box 100% covered.
+        const half = neededExtra / 2;
+        addLeft = Math.min(half, maxExpandLeft);
+        addRight = Math.min(half, maxExpandRight);
+        let rem = neededExtra - addLeft - addRight;
+        if (rem > 0 && maxExpandRight > addRight) {
+            const extra = Math.min(rem, maxExpandRight - addRight);
+            addRight += extra;
+            rem -= extra;
+        }
+        if (rem > 0 && maxExpandLeft > addLeft) {
+            const extra = Math.min(rem, maxExpandLeft - addLeft);
+            addLeft += extra;
+        }
+    }
+
+    return {
+        left: Math.round(origLeft - addLeft),
+        width: Math.round(origWidth + addLeft + addRight),
+    };
 }
 
 // Overlay component to display translated text
@@ -670,37 +746,23 @@ export const TranslatedTextOverlay: FC<{
                             return { maxExpandRight, maxExpandLeft };
                         });
 
-                        return regions.map((region, index) => {
-                            let labelMaxWidth = scaled[index].width;
+                        const { fontWeight, fontStyle } = resolveFontStyleCSS(translatedTextFontStyle);
+
+                        // Pass 1: Compute safe horizontal box & fitted font size per region
+                        const layouts = regions.map((region, index) => {
+                            const orig = scaled[index];
+                            const { maxExpandLeft, maxExpandRight } = expansionLimits[index];
+                            const fitHeight = Math.max(10, orig.height - innerPadY * 2);
+                            const rawText = region.translatedText || region.text;
+
+                            let boxLeft = orig.left;
+                            let boxWidth = orig.width;
                             let useMaxContentWidth = false;
-                            let positionStyles: Record<string, string> = {
-                                left: `${scaled[index].left}px`,
-                            };
 
-                            if (allowLabelGrowth) {
-                                const { maxExpandRight, maxExpandLeft } = expansionLimits[index];
-
-                                if (translatedTextAlignment === 'left') {
-                                    labelMaxWidth = scaled[index].width + maxExpandRight;
-                                    positionStyles = { left: `${scaled[index].left}px` };
-                                } else if (translatedTextAlignment === 'right') {
-                                    labelMaxWidth = scaled[index].width + maxExpandLeft;
-                                    useMaxContentWidth = true;
-                                    positionStyles = { right: `${imgWidth - (scaled[index].left + scaled[index].width)}px` };
-                                } else {
-                                    const expandEach = Math.min(maxExpandLeft, maxExpandRight);
-                                    labelMaxWidth = scaled[index].width + expandEach * 2;
-                                    useMaxContentWidth = true;
-                                    const centerX = scaled[index].left + scaled[index].width / 2;
-                                    positionStyles = { left: `${centerX}px`, transform: 'translateX(-50%)' };
-                                }
-                            }
-
-                            const fitWidth = Math.max(10, labelMaxWidth - innerPadX * 2);
-                            const fitHeight = Math.max(10, scaled[index].height - innerPadY * 2);
-                            const fontSize = calculateAdaptiveFontSize(
+                            const initialFitWidth = Math.max(10, orig.width - innerPadX * 2);
+                            let { fontSize, targetFont, scaledLineH } = calculateAdaptiveFontSize(
                                 region,
-                                fitWidth,
+                                initialFitWidth,
                                 fitHeight,
                                 heightFactor,
                                 generalFactor,
@@ -708,9 +770,136 @@ export const TranslatedTextOverlay: FC<{
                                 translatedOverlayFontFamily,
                                 translatedTextFontStyle
                             );
+
+                            const totalFreeSpace = maxExpandLeft + maxExpandRight;
+
+                            if (allowLabelGrowth && totalFreeSpace > 0) {
+                                // Full safe expansion into available neighbor-free space
+                                const expanded = allocateHorizontalExpansion(
+                                    orig.left,
+                                    orig.width,
+                                    totalFreeSpace,
+                                    maxExpandLeft,
+                                    maxExpandRight,
+                                    translatedTextAlignment
+                                );
+                                boxLeft = expanded.left;
+                                boxWidth = expanded.width;
+                                useMaxContentWidth = true;
+
+                                const fitWidth = Math.max(10, boxWidth - innerPadX * 2);
+                                ({ fontSize, targetFont, scaledLineH } = calculateAdaptiveFontSize(
+                                    region,
+                                    fitWidth,
+                                    fitHeight,
+                                    heightFactor,
+                                    generalFactor,
+                                    fontScale,
+                                    translatedOverlayFontFamily,
+                                    translatedTextFontStyle
+                                ));
+                            } else if (fontSize < targetFont * 0.9 && totalFreeSpace > 0) {
+                                // Smart safe expansion: prevent short labels ("Play" -> "Empezar a jugar")
+                                // from shrinking tiny when there is free space around them.
+                                const desiredLines = Math.max(1, Math.round(fitHeight / Math.max(1, targetFont * 1.12)));
+                                const singleLineW = measureSingleLineWidth(
+                                    rawText,
+                                    targetFont,
+                                    translatedOverlayFontFamily,
+                                    fontWeight,
+                                    fontStyle
+                                );
+                                const neededTextW = desiredLines > 1
+                                    ? (singleLineW / desiredLines) * 1.18
+                                    : singleLineW + 6 * generalFactor;
+                                const neededBoxW = Math.ceil(neededTextW + innerPadX * 2);
+                                // Cap auto-expansion so a tiny box doesn't stretch excessively across the screen
+                                const maxAutoExtra = Math.min(
+                                    totalFreeSpace,
+                                    Math.max(orig.width * 2.0, 220 * generalFactor)
+                                );
+                                const desiredExtra = Math.min(Math.max(0, neededBoxW - orig.width), maxAutoExtra);
+
+                                if (desiredExtra > 2) {
+                                    const expanded = allocateHorizontalExpansion(
+                                        orig.left,
+                                        orig.width,
+                                        desiredExtra,
+                                        maxExpandLeft,
+                                        maxExpandRight,
+                                        translatedTextAlignment
+                                    );
+                                    boxLeft = expanded.left;
+                                    boxWidth = expanded.width;
+
+                                    const fitWidth = Math.max(10, boxWidth - innerPadX * 2);
+                                    ({ fontSize, targetFont, scaledLineH } = calculateAdaptiveFontSize(
+                                        region,
+                                        fitWidth,
+                                        fitHeight,
+                                        heightFactor,
+                                        generalFactor,
+                                        fontScale,
+                                        translatedOverlayFontFamily,
+                                        translatedTextFontStyle
+                                    ));
+                                }
+                            }
+
+                            return {
+                                index,
+                                region,
+                                orig,
+                                boxLeft,
+                                boxWidth,
+                                useMaxContentWidth,
+                                fitHeight,
+                                fontSize,
+                                targetFont,
+                                scaledLineH,
+                            };
+                        });
+
+                        // Pass 2: Harmonize font sizes across peer regions with similar original line height
+                        // so sibling menu items / labels look visually uniform instead of jagged.
+                        if (layouts.length >= 2) {
+                            const sortedByLineH = [...layouts].sort((a, b) => a.scaledLineH - b.scaledLineH);
+                            const groups: (typeof layouts)[] = [];
+                            let currentGroup: typeof layouts = [sortedByLineH[0]];
+
+                            for (let i = 1; i < sortedByLineH.length; i++) {
+                                const item = sortedByLineH[i];
+                                const anchor = currentGroup[0].scaledLineH;
+                                if (anchor > 0 && item.scaledLineH / anchor <= 1.22) {
+                                    currentGroup.push(item);
+                                } else {
+                                    groups.push(currentGroup);
+                                    currentGroup = [item];
+                                }
+                            }
+                            groups.push(currentGroup);
+
+                            for (const group of groups) {
+                                if (group.length < 2) continue;
+                                const sizes = group.map(g => g.fontSize).sort((a, b) => a - b);
+                                const median = sizes[Math.floor(sizes.length / 2)];
+                                const minSize = sizes[0];
+
+                                // If all peers fit close to the median, unify to the common minimum so
+                                // every label in the menu has the exact same crisp size.
+                                // Otherwise cap larger outliers near the median so short words don't tower over peers.
+                                const cap = minSize >= median * 0.78 ? minSize : median * 1.05;
+                                for (const item of group) {
+                                    item.fontSize = Math.min(item.fontSize, cap);
+                                }
+                            }
+                        }
+
+                        return layouts.map((layout) => {
+                            const { index, region, orig, boxLeft, boxWidth, useMaxContentWidth, fitHeight, fontSize } = layout;
                             let displayText = region.translatedText || region.text;
 
-                            if (allowLabelGrowth) {
+                            if (allowLabelGrowth || boxWidth > orig.width) {
                                 const lineHeight = fontSize * 1.15;
                                 const maxLines = Math.max(1, Math.floor(fitHeight / lineHeight));
 
@@ -739,13 +928,13 @@ export const TranslatedTextOverlay: FC<{
                                         display: 'flex',
                                         justifyContent: alignmentStyles.justifyContent,
                                         alignItems: 'center',
-                                        ...positionStyles,
-                                        top: `${scaled[index].top}px`,
-                                        minWidth: `${scaled[index].width}px`,
+                                        left: `${boxLeft}px`,
+                                        top: `${orig.top}px`,
+                                        minWidth: `${orig.width}px`,
                                         ...(useMaxContentWidth
-                                            ? { width: 'max-content', maxWidth: `${labelMaxWidth}px` }
-                                            : { maxWidth: `${labelMaxWidth}px` }),
-                                        minHeight: `${scaled[index].height}px`,
+                                            ? { width: 'max-content', maxWidth: `${boxWidth}px` }
+                                            : { width: `${boxWidth}px`, maxWidth: `${boxWidth}px` }),
+                                        minHeight: `${orig.height}px`,
                                         boxSizing: 'border-box',
 
                                         backgroundColor: colors.backgroundColor,
