@@ -23,8 +23,8 @@ const useEngineRules = () => {
     return {
         rapidocr: ocrEngine(settings).id === 'rapidocr',
         sugoi: offline && settings.ct2Model === 'sugoi',
-        // The offline model has to be told the language of the game.
-        exact: offline && settings.ct2Model !== 'sugoi',
+        // NLLB supports offline script/language auto-detection in this fork
+        exact: false,
     };
 };
 

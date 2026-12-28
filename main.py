@@ -59,7 +59,10 @@ if _should_extract_dependencies():
     try:
         print(f"[Decky Translator] Extracting dependencies from {DEPENDENCIES_ARCHIVE}...")
         with tarfile.open(DEPENDENCIES_ARCHIVE, "r:gz") as tar:
-            tar.extractall(path=BIN_DIR)
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(path=BIN_DIR, filter="data")
+            else:
+                tar.extractall(path=BIN_DIR)
         # Create marker file to indicate successful extraction
         with open(EXTRACTION_MARKER, "w") as f:
             f.write(f"Extracted at {datetime.now().isoformat()}\n")
@@ -87,7 +90,10 @@ if os.path.exists(BIN_PY_MODULES_DIR) and BIN_PY_MODULES_DIR not in sys.path:
     sys.path.insert(0, BIN_PY_MODULES_DIR)
 
 # Now import third-party libraries (after sys.path is configured)
-import decky_plugin
+try:
+    import decky as decky_plugin
+except ImportError:
+    import decky_plugin
 import urllib3
 import requests
 
@@ -2851,9 +2857,10 @@ class Plugin:
                 return {"path": "", "base64": ""}
 
             uri = None
-            deadline = asyncio.get_event_loop().time() + 8.0
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + 8.0
             while True:
-                remaining = deadline - asyncio.get_event_loop().time()
+                remaining = deadline - loop.time()
                 if remaining <= 0:
                     break
                 try:
@@ -2938,50 +2945,170 @@ class Plugin:
             logger.error(traceback.format_exc())
             return False
 
+    _PAUSE_EXCLUDED_COMMS = frozenset({
+        "steam",
+        "steamwebhelper",
+        "gamescope",
+        "gamescope-wl",
+        "PluginLoader",
+        "reaper",
+        "bwrap",
+        "srt-bwrap",
+        "pv-adverb",
+        "pressure-vessel",
+        "steam-launch-wrapper",
+        "fossilize_replay",
+    })
+
+    def _find_game_pids(self, appid: int) -> list[int]:
+        """Find all pauseable process IDs belonging to a Steam game via /proc.
+
+        Works reliably across SteamOS systemd scopes (app-steam_app_<appid>-*.scope),
+        Proton/Wine/pressure-vessel reparented processes, native games, and non-Steam shortcuts.
+        """
+        appid_str = str(appid)
+        cgroup_token = f"steam_app_{appid_str}"
+        env_tokens = (
+            f"SteamAppId={appid_str}".encode(),
+            f"SteamGameId={appid_str}".encode(),
+            f"STEAM_COMPAT_APP_ID={appid_str}".encode(),
+        )
+        cmd_re = re.compile(rf"(?:^|\s|/)(?:AppId|GameId)={re.escape(appid_str)}(?:\s|$)")
+
+        my_pid = os.getpid()
+        matched_pids: set[int] = set()
+        seed_pids: set[int] = set()
+        ppid_children: dict[int, list[int]] = {}
+        pid_comm: dict[int, str] = {}
+
+        try:
+            proc_entries = os.listdir("/proc")
+        except OSError as e:
+            logger.error(f"_find_game_pids: Failed to list /proc: {e}")
+            return []
+
+        for entry in proc_entries:
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid <= 1 or pid == my_pid:
+                continue
+
+            proc_dir = f"/proc/{pid}"
+
+            try:
+                with open(f"{proc_dir}/status", "r", errors="ignore") as f:
+                    name = ""
+                    ppid = 0
+                    for line in f:
+                        if line.startswith("Name:"):
+                            name = line.split(":", 1)[1].strip()
+                        elif line.startswith("PPid:"):
+                            ppid = int(line.split(":", 1)[1].strip())
+                            break
+                    pid_comm[pid] = name
+                    if ppid > 1:
+                        ppid_children.setdefault(ppid, []).append(pid)
+            except (OSError, ValueError):
+                continue
+
+            try:
+                with open(f"{proc_dir}/cgroup", "r", errors="ignore") as f:
+                    cg = f.read()
+                if cgroup_token in cg:
+                    matched_pids.add(pid)
+                    seed_pids.add(pid)
+                    continue
+            except OSError:
+                pass
+
+            try:
+                with open(f"{proc_dir}/cmdline", "rb") as f:
+                    raw_cmd = f.read()
+                if raw_cmd:
+                    cmd_str = raw_cmd.replace(b"\x00", b" ").decode("utf-8", errors="ignore")
+                    if cmd_re.search(cmd_str):
+                        seed_pids.add(pid)
+                        continue
+            except OSError:
+                pass
+
+            try:
+                with open(f"{proc_dir}/environ", "rb") as f:
+                    raw_env = f.read()
+                if raw_env:
+                    env_parts = raw_env.split(b"\x00")
+                    if any(tok in env_parts for tok in env_tokens):
+                        matched_pids.add(pid)
+                        seed_pids.add(pid)
+            except OSError:
+                pass
+
+        stack = list(seed_pids)
+        visited = set(seed_pids)
+        while stack:
+            curr = stack.pop()
+            for child in ppid_children.get(curr, ()):
+                if child not in visited:
+                    visited.add(child)
+                    matched_pids.add(child)
+                    stack.append(child)
+
+        pauseable: list[int] = []
+        for pid in sorted(matched_pids):
+            comm = pid_comm.get(pid, "")
+            if comm in self._PAUSE_EXCLUDED_COMMS or comm.startswith("pressure-vessel"):
+                continue
+            pauseable.append(pid)
+
+        return pauseable
+
     async def pause_game(self, appid: int) -> bool:
-        pid = await self.pid_from_appid(appid)
-        if not pid:
-            logger.warning(f"No process to pause for AppId={appid}")
+        if not appid:
             return False
-        children = get_all_children(pid)
-        if not children:
-            logger.warning(f"Nothing runs under pid {pid}, the game of AppId={appid} was not found")
+
+        def _do_pause() -> bool:
+            pids = self._find_game_pids(int(appid))
+            if not pids:
+                logger.warning(f"No process to pause for AppId={appid}")
+                return False
+            self._stopped_pids = sorted(set(self._stopped_pids) | set(pids))
+            stopped = signal_pids(pids, signal.SIGSTOP)
+            logger.info(f"Paused AppId={appid}: {stopped} of {len(pids)} processes")
+            return stopped > 0
+
+        try:
+            return await asyncio.to_thread(_do_pause)
+        except Exception as e:
+            logger.error(f"Error pausing AppId={appid}: {e}")
             return False
-        pids = [pid, *(int(p) for p in children)]
-        self._stopped_pids = self._stopped_pids + pids
-        stopped = signal_pids(pids, signal.SIGSTOP)
-        logger.info(f"Paused AppId={appid}: {stopped} of {len(pids)} processes")
-        return stopped > 0
 
     # Looking the game up again could miss it: by now another app may be in front, or the parent process may be gone.
     async def resume_game(self) -> bool:
-        pids, self._stopped_pids = self._stopped_pids, []
-        if not pids:
+        def _do_resume() -> bool:
+            pids, self._stopped_pids = self._stopped_pids, []
+            if not pids:
+                return False
+            resumed = signal_pids(pids, signal.SIGCONT)
+            logger.info(f"Resumed the paused game: {resumed} of {len(pids)} processes")
+            return resumed > 0
+
+        try:
+            return await asyncio.to_thread(_do_resume)
+        except Exception as e:
+            logger.error(f"Error resuming game: {e}")
             return False
-        resumed = signal_pids(pids, signal.SIGCONT)
-        logger.info(f"Resumed the paused game: {resumed} of {len(pids)} processes")
-        return resumed > 0
 
     async def pid_from_appid(self, appid: int) -> int:
-        pid = ""
+        def _find_pid() -> int:
+            pids = self._find_game_pids(int(appid))
+            if pids:
+                return pids[0]
+            logger.debug(f"No process found for AppId={appid}")
+            return 0
+
         try:
-            # Steam starts games through helpers that carry this whole command in their own arguments, so only the program name counts.
-            cmd = ["pgrep", "--full", "--oldest", f"^[^ ]*/reaper\\s.*\\bAppId={appid}\\b"]
-            with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
-                stdout, stderr = p.communicate()
-                pid = stdout.strip()
-
-            if not pid:
-                cmd = ["pgrep", "--full", "--oldest", f"GameId={appid}"]
-                with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
-                    stdout, stderr = p.communicate()
-                    pid = stdout.strip()
-
-            if pid:
-                return int(pid)
-            else:
-                logger.debug(f"No process found for AppId={appid}")
-                return 0
+            return await asyncio.to_thread(_find_pid)
         except Exception as e:
             logger.error(f"Error finding pid for AppId={appid}: {e}")
             return 0
@@ -2996,7 +3123,7 @@ class Plugin:
                 for arg in args:
                     arg = arg.strip()
                     if arg.startswith("AppId="):
-                        arg = arg.lstrip("AppId=")
+                        arg = arg.removeprefix("AppId=")
                         if arg:
                             logger.debug(f"Found AppId={arg} for pid={pid}")
                             return int(arg)

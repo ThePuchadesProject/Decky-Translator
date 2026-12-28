@@ -1906,38 +1906,73 @@ export const TranslatedTextOverlay: VFC<{
 
 
 
-// Main image overlay component
+interface ImageOverlaySnapshot {
+    visible: boolean;
+    imageData: string;
+    regions: TranslatedRegion[];
+    coming: TextRegion[];
+    loading: boolean;
+    processingStep: string;
+    processingIsError: boolean;
+    translationsVisible: boolean;
+    fontScale: number;
+    allowLabelGrowth: boolean;
+    shorterTexts: ShorterTexts;
+    translatedTextAlignment: HorizontalTextAlignment;
+    translatedTextFontFamily: string;
+    translatedTextFontStyle: FontStyleOption;
+    labelLanguage: string;
+    labelOpacity: number;
+    labelStyle: LabelStyle;
+    liveBackdrop: Backdrop | null;
+    borderStyle: BorderStyle;
+    tabPlace: TabPlace;
+    liveMode: boolean;
+    liveFrameDims: { width: number; height: number } | null;
+    labelsStale: boolean;
+    liveStatus: LiveStatus | null;
+    liveHint: LiveHint | null;
+    userHidden: boolean;
+    gameFrozen: boolean | null;
+    dictionaryEnabled: boolean;
+    controlKeys: ControlKeys;
+    processingCountdownMs: number;
+}
+
+// Main image overlay component (batched into a single React 16 state object: 30 renders -> 1 render per update)
 export const ImageOverlay: VFC<{ state: ImageState, onDismiss: () => void, onAddToDictionary?: (region: TranslatedRegion, pick?: WordPick) => Promise<boolean> | void, onRemoveFromDictionary?: (region: TranslatedRegion, word?: string) => Promise<boolean>, onGetSavedFlags?: (regions: TranslatedRegion[]) => Promise<boolean[]>, onCheckWordsSaved?: (words: string[]) => Promise<boolean[]>, onTranslateWord?: (word: string) => Promise<string | null>, onTooLong?: (regions: TranslatedRegion[]) => void, subscribeSelectionMode?: (cb: (active: boolean) => void) => void, unsubscribeSelectionMode?: (cb: (active: boolean) => void) => void, subscribeNavButton?: (cb: (name: string) => void) => void, unsubscribeNavButton?: (cb: (name: string) => void) => void, onExitSelection?: () => void, subscribeProgress?: (cb: (info: ProgressInfo) => void) => void, unsubscribeProgress?: (cb: (info: ProgressInfo) => void) => void, subscribeToggleHeld?: (cb: (held: boolean) => void) => void, unsubscribeToggleHeld?: (cb: (held: boolean) => void) => void }> = ({ state, onDismiss, onAddToDictionary, onRemoveFromDictionary, onGetSavedFlags, onCheckWordsSaved, onTranslateWord, onTooLong, subscribeSelectionMode, unsubscribeSelectionMode, subscribeNavButton, unsubscribeNavButton, onExitSelection, subscribeProgress, unsubscribeProgress, subscribeToggleHeld, unsubscribeToggleHeld }) => {
-    const [visible, setVisible] = useState<boolean>(false);
-    const [imageData, setImageData] = useState<string>("");
-    const [regions, setRegions] = useState<TranslatedRegion[]>([]);
-    const [coming, setComing] = useState<TextRegion[]>([]);
-    const [loading, setLoading] = useState<boolean>(false);
-    const [processingStep, setProcessingStep] = useState<string>("");
-    const [processingIsError, setProcessingIsError] = useState<boolean>(false);
-    const [translationsVisible, setTranslationsVisible] = useState<boolean>(true);
-    const [fontScale, setFontScale] = useState<number>(1.0);
-    const [allowLabelGrowth, setAllowLabelGrowth] = useState<boolean>(false);
-    const [shorterTexts, setShorterTexts] = useState<ShorterTexts>(new Map());
-    const [translatedTextAlignment, setTranslatedTextAlignment] = useState<HorizontalTextAlignment>('auto');
-    const [translatedTextFontFamily, setTranslatedTextFontFamily] = useState<string>("");
-    const [translatedTextFontStyle, setTranslatedTextFontStyle] = useState<FontStyleOption>('auto');
-    const [labelLanguage, setLabelLanguage] = useState<string>("");
-    const [labelOpacity, setLabelOpacity] = useState<number>(1);
-    const [labelStyle, setLabelStyle] = useState<LabelStyle>('solid');
-    const [liveBackdrop, setLiveBackdrop] = useState<Backdrop | null>(null);
-    const [borderStyle, setBorderStyle] = useState<BorderStyle>('round');
-    const [tabPlace, setTabPlace] = useState<TabPlace>('center');
-    const [liveMode, setLiveMode] = useState<boolean>(false);
-    const [liveFrameDims, setLiveFrameDims] = useState<{ width: number; height: number } | null>(null);
-    const [labelsStale, setLabelsStale] = useState<boolean>(false);
-    const [liveStatus, setLiveStatus] = useState<LiveStatus | null>(null);
-    const [liveHint, setLiveHint] = useState<LiveHint | null>(null);
-    const [userHidden, setUserHidden] = useState<boolean>(false);
-    const [gameFrozen, setGameFrozen] = useState<boolean | null>(false);
-    const [dictionaryEnabled, setDictionaryEnabled] = useState<boolean>(false);
-    const [controlKeys, setControlKeys] = useState<ControlKeys>({ toggle: [], retry: [], close: [], closeNeedsHold: false });
-    const [processingCountdownMs, setProcessingCountdownMs] = useState<number>(0);
+    const [snap, setSnap] = useState<ImageOverlaySnapshot>(() => ({
+        visible: false,
+        imageData: "",
+        regions: [],
+        coming: [],
+        loading: false,
+        processingStep: "",
+        processingIsError: false,
+        translationsVisible: true,
+        fontScale: 1.0,
+        allowLabelGrowth: false,
+        shorterTexts: new Map(),
+        translatedTextAlignment: 'auto',
+        translatedTextFontFamily: "",
+        translatedTextFontStyle: 'auto',
+        labelLanguage: "",
+        labelOpacity: 1,
+        labelStyle: 'solid',
+        liveBackdrop: null,
+        borderStyle: 'round',
+        tabPlace: 'center',
+        liveMode: false,
+        liveFrameDims: null,
+        labelsStale: false,
+        liveStatus: null,
+        liveHint: null,
+        userHidden: false,
+        gameFrozen: false,
+        dictionaryEnabled: false,
+        controlKeys: { toggle: [], retry: [], close: [], closeNeedsHold: false },
+        processingCountdownMs: 0,
+    }));
 
     useEffect(() => {
         logger.debug('ImageOverlay', 'useEffect mounting, registering state listener');
@@ -1966,87 +2001,89 @@ export const ImageOverlay: VFC<{ state: ImageState, onDismiss: () => void, onAdd
             currentLiveHint: LiveHint | null
         ) => {
             logger.debug('ImageOverlay', `State changed - visible=${isVisible}, imgData.length=${imgData?.length || 0}, regions=${textRegions?.length || 0}`);
-            setVisible(isVisible);
-            setImageData(imgData);
-            setRegions(textRegions);
-            setComing(state.getComing());
-            setLoading(isLoading);
-            setProcessingStep(currProcessingStep);
-            setProcessingIsError(currProcessingIsError);
-            setTranslationsVisible(areTranslationsVisible);
-            setFontScale(currentFontScale);
-            setAllowLabelGrowth(currentAllowLabelGrowth);
-            setTranslatedTextAlignment(currentTranslatedTextAlignment);
-            setTranslatedTextFontFamily(currentTranslatedTextFontFamily);
-            setTranslatedTextFontStyle(currentTranslatedTextFontStyle);
-            setLabelLanguage(state.getLabelLanguage());
-            setLabelOpacity(state.getLabelOpacity());
-            setShorterTexts(state.getShorterTexts());
-            setLabelStyle(state.getLabelStyle());
-            setLiveBackdrop(state.getBackdrop());
-            setBorderStyle(state.getBorderStyle());
-            setTabPlace(state.getTabPlace());
-            setGameFrozen(state.isGameFrozen());
-            setLiveMode(currentLiveMode);
-            setLiveFrameDims(currentLiveFrameDims);
-            setLabelsStale(currentLabelsStale);
-            setLiveStatus(currentLiveStatus);
-            setUserHidden(currentUserHidden);
-            setDictionaryEnabled(currentDictionaryEnabled);
-            setControlKeys(currentControlKeys);
-            setProcessingCountdownMs(currentProcessingCountdownMs);
-            setLiveHint(currentLiveHint);
+            setSnap({
+                visible: isVisible,
+                imageData: imgData,
+                regions: textRegions,
+                coming: state.getComing(),
+                loading: isLoading,
+                processingStep: currProcessingStep,
+                processingIsError: currProcessingIsError,
+                translationsVisible: areTranslationsVisible,
+                fontScale: currentFontScale,
+                allowLabelGrowth: currentAllowLabelGrowth,
+                translatedTextAlignment: currentTranslatedTextAlignment,
+                translatedTextFontFamily: currentTranslatedTextFontFamily,
+                translatedTextFontStyle: currentTranslatedTextFontStyle,
+                labelLanguage: state.getLabelLanguage(),
+                labelOpacity: state.getLabelOpacity(),
+                shorterTexts: state.getShorterTexts(),
+                labelStyle: state.getLabelStyle(),
+                liveBackdrop: state.getBackdrop(),
+                borderStyle: state.getBorderStyle(),
+                tabPlace: state.getTabPlace(),
+                gameFrozen: state.isGameFrozen(),
+                liveMode: currentLiveMode,
+                liveFrameDims: currentLiveFrameDims,
+                labelsStale: currentLabelsStale,
+                liveStatus: currentLiveStatus,
+                userHidden: currentUserHidden,
+                dictionaryEnabled: currentDictionaryEnabled,
+                controlKeys: currentControlKeys,
+                processingCountdownMs: currentProcessingCountdownMs,
+                liveHint: currentLiveHint,
+            });
         };
 
         state.onStateChanged(handleStateChanged);
 
-        const suspend_register = SteamClient.User.RegisterForPrepareForSystemSuspendProgress(() => {
+        const suspend_register = SteamClient?.User?.RegisterForPrepareForSystemSuspendProgress?.(() => {
             onDismiss();
         });
 
         return () => {
             state.offStateChanged(handleStateChanged);
-            suspend_register.unregister();
+            suspend_register?.unregister?.();
         };
     }, [state, onDismiss]);
 
     return (
         <TranslatedTextOverlay
-            visible={visible}
-            imageData={imageData}
-            regions={regions}
-            coming={coming}
-            loading={loading}
-            processingStep={processingStep}
-            processingIsError={processingIsError}
-            processingCountdownMs={processingCountdownMs}
-            translationsVisible={translationsVisible}
-            fontScale={fontScale}
-            allowLabelGrowth={allowLabelGrowth}
-            shorterTexts={shorterTexts}
+            visible={snap.visible}
+            imageData={snap.imageData}
+            regions={snap.regions}
+            coming={snap.coming}
+            loading={snap.loading}
+            processingStep={snap.processingStep}
+            processingIsError={snap.processingIsError}
+            processingCountdownMs={snap.processingCountdownMs}
+            translationsVisible={snap.translationsVisible}
+            fontScale={snap.fontScale}
+            allowLabelGrowth={snap.allowLabelGrowth}
+            shorterTexts={snap.shorterTexts}
             onTooLong={onTooLong}
-            translatedTextAlignment={translatedTextAlignment}
-            translatedTextFontFamily={translatedTextFontFamily}
-            labelLanguage={labelLanguage}
-            labelOpacity={labelOpacity}
-            labelStyle={labelStyle}
-            liveBackdrop={liveBackdrop}
-            borderStyle={borderStyle}
-            tabPlace={tabPlace}
-            translatedTextFontStyle={translatedTextFontStyle}
-            liveMode={liveMode}
-            liveFrameDims={liveFrameDims}
-            labelsStale={labelsStale}
-            liveStatus={liveStatus}
-            liveHint={liveHint}
-            userHidden={userHidden}
-            gameFrozen={gameFrozen}
-            controlKeys={controlKeys}
-            onAddToDictionary={dictionaryEnabled ? onAddToDictionary : undefined}
-            onRemoveFromDictionary={dictionaryEnabled ? onRemoveFromDictionary : undefined}
-            onGetSavedFlags={dictionaryEnabled ? onGetSavedFlags : undefined}
-            onCheckWordsSaved={dictionaryEnabled ? onCheckWordsSaved : undefined}
-            onTranslateWord={dictionaryEnabled ? onTranslateWord : undefined}
+            translatedTextAlignment={snap.translatedTextAlignment}
+            translatedTextFontFamily={snap.translatedTextFontFamily}
+            labelLanguage={snap.labelLanguage}
+            labelOpacity={snap.labelOpacity}
+            labelStyle={snap.labelStyle}
+            liveBackdrop={snap.liveBackdrop}
+            borderStyle={snap.borderStyle}
+            tabPlace={snap.tabPlace}
+            translatedTextFontStyle={snap.translatedTextFontStyle}
+            liveMode={snap.liveMode}
+            liveFrameDims={snap.liveFrameDims}
+            labelsStale={snap.labelsStale}
+            liveStatus={snap.liveStatus}
+            liveHint={snap.liveHint}
+            userHidden={snap.userHidden}
+            gameFrozen={snap.gameFrozen}
+            controlKeys={snap.controlKeys}
+            onAddToDictionary={snap.dictionaryEnabled ? onAddToDictionary : undefined}
+            onRemoveFromDictionary={snap.dictionaryEnabled ? onRemoveFromDictionary : undefined}
+            onGetSavedFlags={snap.dictionaryEnabled ? onGetSavedFlags : undefined}
+            onCheckWordsSaved={snap.dictionaryEnabled ? onCheckWordsSaved : undefined}
+            onTranslateWord={snap.dictionaryEnabled ? onTranslateWord : undefined}
             subscribeSelectionMode={subscribeSelectionMode}
             unsubscribeSelectionMode={unsubscribeSelectionMode}
             subscribeNavButton={subscribeNavButton}

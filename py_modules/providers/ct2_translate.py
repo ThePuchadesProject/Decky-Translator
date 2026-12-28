@@ -623,8 +623,6 @@ class CT2TranslateProvider(TranslationProvider):
         return ProviderType.CT2
 
     def is_available(self, source_lang: str = "auto", target_lang: str = "en") -> bool:
-        if source_lang == "auto":
-            return False
         if self._model_type == "sugoi" and (source_lang != "ja" or target_lang != "en"):
             return False
         return self._active_manager().is_model_downloaded()
@@ -647,6 +645,45 @@ class CT2TranslateProvider(TranslationProvider):
             self._translate_batch_sync, texts, source_lang, target_lang, on_ready
         )
 
+    @staticmethod
+    def _detect_source_language(texts: List[str], target_lang: str) -> str:
+        """Lightweight offline script & word heuristic when source_lang == 'auto'."""
+        sample = " ".join(t for t in texts if t).strip()
+        if not sample:
+            return "en" if target_lang != "en" else "ja"
+
+        # Non-Latin scripts (highly reliable)
+        if any("\u3040" <= ch <= "\u30ff" for ch in sample):
+            return "ja"
+        if any("\uac00" <= ch <= "\ud7af" for ch in sample):
+            return "ko"
+        if any("\u4e00" <= ch <= "\u9fff" for ch in sample):
+            return "zh"
+        if any("\u0400" <= ch <= "\u04ff" for ch in sample):
+            return "ru"
+        if any("\u0370" <= ch <= "\u03ff" for ch in sample):
+            return "el"
+        if any("\u0600" <= ch <= "\u06ff" for ch in sample):
+            return "ar"
+        if any("\u0e00" <= ch <= "\u0e7f" for ch in sample):
+            return "th"
+        if any("\u0900" <= ch <= "\u097f" for ch in sample):
+            return "hi"
+
+        # Latin diacritic / stopword hints
+        lower = f" {sample.lower()} "
+        if any(ch in lower for ch in ("¿", "¡", "ñ")):
+            return "es"
+        if any(ch in lower for ch in ("ß", "ä", "ö", "ü")):
+            return "de"
+        if any(ch in lower for ch in ("ã", "õ")):
+            return "pt"
+        if any(ch in lower for ch in ("ł", "ą", "ę", "ś", "ź", "ż", "ń")):
+            return "pl"
+        if any(ch in lower for ch in ("œ", "ç", "ê", "è", "à", "ù")):
+            return "fr"
+        return "en"
+
     def _translate_batch_sync(
         self, texts: List[str], source_lang: str, target_lang: str, on_ready=None
     ) -> List[str]:
@@ -654,8 +691,11 @@ class CT2TranslateProvider(TranslationProvider):
             return []
 
         if source_lang == "auto":
-            logger.error("CT2 translation does not support auto-detect")
-            return texts
+            if self._model_type == "sugoi":
+                logger.error("Sugoi translation requires Japanese source")
+                return texts
+            source_lang = self._detect_source_language(texts, target_lang)
+            logger.info(f"CT2 auto-detected source language: {source_lang}")
 
         if self._model_type == "sugoi" and (source_lang != "ja" or target_lang != "en"):
             logger.error(f"Sugoi model only supports ja->en, got {source_lang}->{target_lang}")
