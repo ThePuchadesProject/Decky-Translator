@@ -664,6 +664,8 @@ class CT2TranslateProvider(TranslationProvider):
         if any("\u0370" <= ch <= "\u03ff" for ch in sample):
             return "el"
         if any("\u0600" <= ch <= "\u06ff" for ch in sample):
+            if any(ch in sample for ch in ("پ", "چ", "ژ", "گ", "ی", "ک")):
+                return "fa"
             return "ar"
         if any("\u0e00" <= ch <= "\u0e7f" for ch in sample):
             return "th"
@@ -672,6 +674,8 @@ class CT2TranslateProvider(TranslationProvider):
 
         # Latin diacritic / stopword hints
         lower = f" {sample.lower()} "
+        if "l·l" in lower or any(w in lower for w in (" això ", " amb ", " dels ", " perquè ", " però ", " què ")):
+            return "ca"
         if any(ch in lower for ch in ("¿", "¡", "ñ")):
             return "es"
         if any(ch in lower for ch in ("ß", "ä", "ö", "ü")):

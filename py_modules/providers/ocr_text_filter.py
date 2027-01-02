@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 _LATIN_LANGS = {
     "en", "de", "fr", "es", "it", "pt", "nl", "pl", "cs", "da",
     "fi", "hu", "hr", "bs", "id", "no", "ro", "sv", "tr", "vi",
+    "ca", "eu", "gl", "sk", "sl", "lt", "lv", "et", "ms", "tl",
 }
 
 _LANG_SCRIPTS = {lang: frozenset({"latin"}) for lang in _LATIN_LANGS}
@@ -19,8 +20,10 @@ _LANG_SCRIPTS.update({
     "bg": frozenset({"cyrillic"}),
     "ru": frozenset({"cyrillic"}),
     "uk": frozenset({"cyrillic"}),
+    "sr": frozenset({"cyrillic", "latin"}),
     "el": frozenset({"greek"}),
     "ar": frozenset({"arabic"}),
+    "fa": frozenset({"arabic"}),
     "he": frozenset({"hebrew"}),
     "hi": frozenset({"devanagari"}),
     "th": frozenset({"thai"}),

@@ -11,8 +11,8 @@ import { languageOptions } from "./cacheFormat";
 const rapidocrLanguages = new Set([
     'en', 'zh-CN', 'zh-TW', 'ja', 'ko',
     'de', 'fr', 'es', 'it', 'pt', 'nl', 'no', 'pl', 'tr', 'ro', 'vi', 'fi', 'hr', 'bs',
-    'cs', 'hu', 'sv', 'da', 'id',
-    'ru', 'uk', 'el', 'th', 'bg'
+    'cs', 'sk', 'sl', 'hu', 'sv', 'da', 'id', 'ms', 'tl', 'lt', 'lv', 'et', 'ca', 'eu', 'gl',
+    'ru', 'uk', 'el', 'th', 'bg', 'sr'
 ]);
 
 const isTargetOnly = (code: string) => languageOptions.some(l => l.data === code && l.targetOnly);

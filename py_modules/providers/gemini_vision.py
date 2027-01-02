@@ -65,6 +65,10 @@ LANG_NAMES = {
     "id": "Indonesian", "ms": "Malay", "sv": "Swedish",
     "da": "Danish", "no": "Norwegian", "cs": "Czech",
     "hu": "Hungarian", "he": "Hebrew", "hr": "Croatian", "bs": "Bosnian",
+    "ca": "Catalan", "eu": "Basque", "gl": "Galician",
+    "sk": "Slovak", "sl": "Slovenian", "sr": "Serbian",
+    "lt": "Lithuanian", "lv": "Latvian", "et": "Estonian",
+    "tl": "Filipino", "fa": "Persian",
 }
 
 

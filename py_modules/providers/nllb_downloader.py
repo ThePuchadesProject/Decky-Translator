@@ -39,6 +39,18 @@ NLLB_LANG_MAP = {
     "hu": "hun_Latn",
     "sv": "swe_Latn",
     "da": "dan_Latn",
+    "ca": "cat_Latn",
+    "eu": "eus_Latn",
+    "gl": "glg_Latn",
+    "sk": "slk_Latn",
+    "sl": "slv_Latn",
+    "sr": "srp_Cyrl",
+    "lt": "lit_Latn",
+    "lv": "lvs_Latn",
+    "et": "est_Latn",
+    "ms": "zsm_Latn",
+    "tl": "tgl_Latn",
+    "fa": "pes_Arab",
 }
 
 REQUIRED_MODEL_FILES = {

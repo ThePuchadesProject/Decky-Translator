@@ -17,8 +17,8 @@ class GoogleTranslateProvider(TranslationProvider):
 
     SUPPORTED_LANGUAGES = [
         'auto', 'en', 'ja', 'zh-CN', 'zh-TW', 'ko', 'de', 'fr', 'es', 'it',
-        'pt', 'ru', 'ar', 'he', 'nl', 'no', 'pl', 'tr', 'uk', 'hi', 'el', 'th', 'vi', 'fi', 'id', 'ro', 'bg', 'hr', 'bs',
-        'cs', 'hu', 'sv', 'da'
+        'pt', 'ru', 'ar', 'he', 'fa', 'nl', 'no', 'pl', 'tr', 'uk', 'hi', 'el', 'th', 'vi', 'fi', 'id', 'ms', 'tl',
+        'ro', 'bg', 'hr', 'bs', 'sr', 'cs', 'sk', 'sl', 'hu', 'sv', 'da', 'lt', 'lv', 'et', 'ca', 'eu', 'gl'
     ]
 
     def __init__(self, api_key: str = ""):

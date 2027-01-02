@@ -81,9 +81,20 @@ class RapidOCRProvider(OCRProvider):
         'sv': 'latin',
         'da': 'latin',
         'id': 'latin',
+        'ca': 'latin',
+        'eu': 'latin',
+        'gl': 'latin',
+        'sk': 'latin',
+        'sl': 'latin',
+        'lt': 'latin',
+        'lv': 'latin',
+        'et': 'latin',
+        'ms': 'latin',
+        'tl': 'latin',
         'ru': 'eslav',
         'uk': 'eslav',
         'bg': 'eslav',
+        'sr': 'eslav',
         'el': 'greek',
         'th': 'thai',
     }
@@ -91,8 +102,9 @@ class RapidOCRProvider(OCRProvider):
     SUPPORTED_LANGUAGES = [
         'auto', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko',
         'de', 'fr', 'es', 'it', 'pt', 'nl', 'no', 'pl', 'tr', 'ro', 'vi', 'fi',
-        'hr', 'bs', 'cs', 'hu', 'sv', 'da', 'id',
-        'ru', 'uk', 'bg', 'el', 'th'
+        'hr', 'bs', 'cs', 'sk', 'sl', 'hu', 'sv', 'da', 'id', 'ms', 'tl',
+        'lt', 'lv', 'et', 'ca', 'eu', 'gl',
+        'ru', 'uk', 'bg', 'sr', 'el', 'th'
     ]
 
     def __init__(

@@ -58,6 +58,18 @@ class FreeTranslateProvider(TranslationProvider):
         'hu': 'hu',
         'sv': 'sv',
         'da': 'da',
+        'ca': 'ca',
+        'eu': 'eu',
+        'gl': 'gl',
+        'sk': 'sk',
+        'sl': 'sl',
+        'sr': 'sr',
+        'lt': 'lt',
+        'lv': 'lv',
+        'et': 'et',
+        'ms': 'ms',
+        'tl': 'tl',
+        'fa': 'fa',
     }
 
     SUPPORTED_LANGUAGES = list(LANGUAGE_MAP.keys())
