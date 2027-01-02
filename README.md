@@ -1,17 +1,18 @@
 <p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/header-light.svg"><img width="500" alt="Decky Translator: translate any text on your Steam Deck screen" src="assets/readme/header-dark.svg"></picture></p>
 
 <p align="center">
-<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases/latest/download/Decky.Translator.zip"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-download-light.svg"><img height="58" alt="Download" src="assets/readme/button-download-dark.svg"></picture></a><a href="https://ko-fi.com/alexanderdev"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-ko-fi-light.svg"><img height="58" alt="Ko-fi" src="assets/readme/button-ko-fi-dark.svg"></picture></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases/latest/download/Decky.Translator.zip"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-download-light.svg"><img height="58" alt="Download" src="assets/readme/button-download-dark.svg"></picture></a><a href="https://ko-fi.com/alexanderdev"><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-support-light.svg"><img height="58" alt="Support on Ko-fi" src="assets/readme/button-support-dark.svg"></picture></a>
 </p>
 
 <p align="center">
-<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/ThePuchadesProject/Decky-Translator"></a>
-<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ThePuchadesProject/Decky-Translator?color=green"></a>
-<a href="https://github.com/ThePuchadesProject/Decky-Translator/actions/workflows/build.yml"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/ThePuchadesProject/Decky-Translator/build.yml"></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/ThePuchadesProject/Decky-Translator?labelColor=252c35&color=39424d"></a>
+<a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/ThePuchadesProject/Decky-Translator?labelColor=252c35&color=39424d"></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/actions/workflows/build.yml"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/ThePuchadesProject/Decky-Translator/build.yml?labelColor=252c35&color=39424d"></a>
+<a href="https://github.com/ThePuchadesProject/Decky-Translator/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ThePuchadesProject/Decky-Translator/total?labelColor=252c35&color=39424d"></a>
 </p>
 
 > [!NOTE]
-> **Fork notice:** This repository is a maintained fork of [**cat-in-a-box/Decky-Translator**](https://github.com/cat-in-a-box/Decky-Translator) (based on v1.0.0). All credit for the original plugin, design, and Live/OCR architecture goes to [@cat-in-a-box](https://github.com/cat-in-a-box) (the Ko-fi button above supports the original author).
+> **Fork notice:** This repository is a maintained fork of [**cat-in-a-box/Decky-Translator**](https://github.com/cat-in-a-box/Decky-Translator) (based on v1.0.0). All credit for the original plugin, design, and Live/OCR architecture goes to [@cat-in-a-box](https://github.com/cat-in-a-box) (the Support/Ko-fi button above supports the original author).
 >
 > **Enhancements in this fork:**
 > - **Overlay performance (Live Mode):** Batched 30 separate React 16 `setState` calls in `ImageOverlay` into a single snapshot (**30 → 1 render** per update).
@@ -20,7 +21,7 @@
 > - **Offline NLLB-200 auto-detect:** Enabled script/language auto-detection for NLLB-200.
 > - **Maintenance & safety:** SQLite cache index (`last_used_at`), `tarfile` `filter="data"`, `decky` v3 import compatibility, `asyncio.get_running_loop()`, and TypeScript 6/7 `tsconfig.json` fixes.
 
-<p align="center"><a href="#how-to-use-it">How to use</a> · <a href="#examples">Examples</a> · <a href="#plugin-screens">Screens</a> · <a href="#installation">Install</a> · <a href="#how-does-it-work">Engines</a> · <a href="#questions-and-answers">Questions</a> · <a href="#to-do">To-Do</a></p>
+<p align="center"><a href="#how-to-use-it"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-how-to-use-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-how-to-use-light.svg"><img height="32" align="top" alt="How to use" src="assets/readme/link-how-to-use-dark.svg"></picture></a><a href="#examples"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-examples-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-examples-light.svg"><img height="32" align="top" alt="Examples" src="assets/readme/link-examples-dark.svg"></picture></a><a href="#plugin-screens"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-screens-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-screens-light.svg"><img height="32" align="top" alt="Screens" src="assets/readme/link-screens-dark.svg"></picture></a><a href="#installation"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-install-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-install-light.svg"><img height="32" align="top" alt="Install" src="assets/readme/link-install-dark.svg"></picture></a><a href="#how-does-it-work"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-engines-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-engines-light.svg"><img height="32" align="top" alt="Engines" src="assets/readme/link-engines-dark.svg"></picture></a><a href="#questions-and-answers"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-questions-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-questions-light.svg"><img height="32" align="top" alt="Questions" src="assets/readme/link-questions-dark.svg"></picture></a><a href="#to-do"><picture><source media="(max-width: 767px)" srcset="assets/readme/link-to-do-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/link-to-do-light.svg"><img height="32" align="top" alt="To-Do" src="assets/readme/link-to-do-dark.svg"></picture></a></p>
 
 A [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin that lets you translate any text on your Steam Deck screen.
 
@@ -30,11 +31,11 @@ Might be helpful for learning a new language by playing games or some other purp
 
 <p><picture><source media="(max-width: 767px)" srcset="assets/readme/facts-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/facts-light.svg"><img width="100%" align="top" alt="32 languages from Arabic to Vietnamese. Free, by and for the community. Works offline with downloaded engines. Live mode translates while you play. Emulator support, retro games too. Custom fonts with dyslexia support" src="assets/readme/facts-dark.svg"></picture></p>
 
-<p><picture><source media="(max-width: 767px)" type="image/avif" srcset="assets/readme/games-phone.avif"><source media="(max-width: 767px)" srcset="assets/readme/games-phone.svg"><source media="(prefers-color-scheme: light)" type="image/avif" srcset="assets/readme/games-light.avif"><source type="image/avif" srcset="assets/readme/games-dark.avif"><img width="100%" align="top" alt="Thirteen games translated one after another: Hades, A Space for the Unbound, Mass Effect, Persona 5 Royal, Final Fantasy Tactics, Animal Crossing, Cyberpunk 2077, Slay the Spire 2, Minecraft, Hollow Knight, Star Wars: KOTOR, Skyrim and Citizen Sleeper" src="assets/readme/games.svg"></picture></p>
+<p><picture><source media="(max-width: 767px)" type="image/avif" srcset="assets/readme/games-phone.avif"><source media="(max-width: 767px)" srcset="assets/readme/games-phone.svg"><source media="(prefers-color-scheme: light)" type="image/avif" srcset="assets/readme/games-light.avif"><source type="image/avif" srcset="assets/readme/games-dark.avif"><img width="100%" align="top" alt="Twelve games translated one after another: Hades, A Space for the Unbound, Mass Effect, Persona 5 Royal, Final Fantasy Tactics, Animal Crossing, Cyberpunk 2077, Fire Emblem: Three Houses, Minecraft, Hollow Knight, Star Wars: KOTOR and Skyrim" src="assets/readme/games.svg"></picture></p>
 
 <p><a name="how-to-use-it"></a><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/heading-how-to-use-it-light.svg"><img width="100%" height="78" align="top" alt="How to use it?" src="assets/readme/heading-how-to-use-it-dark.svg"></picture></p>
 
-<picture><source media="(max-width: 767px)" srcset="assets/readme/menu-phone.svg"><img align="left" width="424" alt="Decky Translator in the Quick Access menu: Off, Screenshot or Live mode, two languages, the Translate button and the settings button" src="assets/readme/menu.svg"></picture>
+<picture><source media="(max-width: 767px)" srcset="assets/readme/menu-phone.svg"><img align="left" width="445" alt="Decky Translator in the Quick Access menu: Off, Screenshot or Live mode, two languages, the Translate button and the settings button" src="assets/readme/menu.svg"></picture>
 
 Press <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/qam.svg"><img height="16" alt="the Quick Access button" src="assets/icons/dark/qam.svg"></picture>, go to <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/plug.svg"><img height="16" alt="the Decky tab" src="assets/icons/dark/plug.svg"></picture> and open **Decky Translator**.
 
@@ -45,16 +46,15 @@ Screenshot translates one screen, Live keeps translating while you play. Set bot
 Press "Translate" and read, then press "Close". Live mode runs until you stop it.
 
 **Customize your settings when needed**<br>
-Engines, buttons and the look of the text are behind <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/gear.svg"><img height="16" alt="Settings" src="assets/icons/dark/gear.svg"></picture> next to the button.
+Engines, buttons and the look of the text are behind <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/light/gear.svg"><img height="16" alt="Settings" src="assets/icons/dark/gear.svg"></picture> next to the button.<picture><img width="1" height="26" align="top" alt="" src="assets/readme/space.svg"></picture>
 
 <p>
-<picture><source media="(max-width: 767px)" srcset="assets/readme/mode-screenshot-phone.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/mode-screenshot-light.webp"><img width="100%" align="top" alt="Screenshot mode, one-time: a line in Genshin Impact is translated from English to German" src="assets/readme/mode-screenshot-dark.webp"></picture>
-<picture><source media="(min-width: 768px)" srcset="assets/readme/space.svg"><img width="100%" align="top" alt="" src="assets/readme/mode-screenshot-name-phone.svg"></picture>
-<picture><source media="(max-width: 767px)" srcset="assets/readme/mode-live-phone.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/mode-live-light.webp"><img width="100%" align="top" alt="Live mode, while you play: dialogue in Celeste is translated from English to Spanish as it appears" src="assets/readme/mode-live-dark.webp"></picture>
-<picture><source media="(min-width: 768px)" srcset="assets/readme/space.svg"><img width="100%" align="top" alt="" src="assets/readme/mode-live-name-phone.svg"></picture>
+<picture><source media="(max-width: 767px)" srcset="assets/readme/mode-screenshot-phone.webp"><img width="100%" align="top" alt="Screenshot mode, one-time: a line in Genshin Impact is translated from English to German" src="assets/readme/mode-screenshot-dark.webp"></picture>
+<picture><img width="100%" align="top" alt="" src="assets/readme/space.svg"></picture>
+<picture><source media="(max-width: 767px)" srcset="assets/readme/mode-live-phone.webp"><img width="100%" align="top" alt="Live mode, while you play: dialogue in Celeste is translated from English to Spanish as it appears" src="assets/readme/mode-live-dark.webp"></picture>
+<picture><img width="100%" align="top" alt="" src="assets/readme/space.svg"></picture>
+<picture><source media="(max-width: 767px)" srcset="assets/readme/anything-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/anything-light.svg"><img width="100%" align="top" alt="What can be translated? Anything! Steam games (Cuphead), non-Steam games (Warcraft III), emulators (RetroArch), browsers and programs (Wikipedia)" src="assets/readme/anything-dark.svg"></picture>
 </p>
-
-<p><picture><source media="(max-width: 767px)" srcset="assets/readme/anything-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/anything-light.svg"><img width="100%" align="top" alt="What can be translated? Anything! Steam games (Cuphead), non-Steam games (Warcraft III), emulators (RetroArch), browsers and programs (Wikipedia)" src="assets/readme/anything-dark.svg"></picture></p>
 
 <p><a name="examples"></a><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/heading-examples-light.svg"><img width="100%" height="78" align="top" alt="Examples" src="assets/readme/heading-examples-dark.svg"></picture></p>
 
@@ -505,11 +505,7 @@ This plugin uses the following third-party components. None of the heavy models 
 </tr>
 </table>
 
-<p><a name="support"></a><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/heading-support-light.svg"><img width="100%" height="78" align="top" alt="Support" src="assets/readme/heading-support-dark.svg"></picture></p>
-
-If you find this plugin useful - feel free to buy me a cup of coffee ❤️
-
-[![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/alexanderdev)
+<p><a name="support"></a><a href="https://ko-fi.com/alexanderdev"><picture><source media="(max-width: 767px)" srcset="assets/readme/support-card-phone.svg"><source media="(prefers-color-scheme: light)" srcset="assets/readme/support-card-light.svg"><img width="100%" align="top" alt="Support: If you like the plugin - feel free to buy me a cup of coffee" src="assets/readme/support-card-dark.svg"></picture></a></p>
 
 <p><a name="thanks-to"></a><picture><source media="(prefers-color-scheme: light)" srcset="assets/readme/heading-thanks-to-light.svg"><img width="100%" height="78" align="top" alt="Thanks to" src="assets/readme/heading-thanks-to-dark.svg"></picture></p>
 
