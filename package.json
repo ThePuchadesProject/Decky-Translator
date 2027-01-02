@@ -1,6 +1,6 @@
 {
   "name": "decky-translator",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
   "description": "Translate anything on screen to your language. Works with any game or application - a great tool for language learning or enjoying untranslated games",
   "scripts": {
@@ -54,8 +54,8 @@
   "remote_binary": [
     {
       "name": "plugin-dependencies.tar.gz",
-      "url": "https://github.com/ThePuchadesProject/Decky-Translator/releases/download/1.0.1/plugin-dependencies.tar.gz",
-      "sha256hash": "7b40ac241b530fffad03f1c78f53b752098d379370441aa9a6d3213930fef649"
+      "url": "https://github.com/ThePuchadesProject/Decky-Translator/releases/download/1.0.2/plugin-dependencies.tar.gz",
+      "sha256hash": "e20bb539b0a58f88a87dcba68002ce4dea4b3b4dc2215686f43fae160ad006b0"
     }
   ]
 }
